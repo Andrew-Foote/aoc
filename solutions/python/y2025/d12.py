@@ -69,7 +69,7 @@ test_inputs = [('example', '''\
 ###
 ###
 #..'''),
-    #('p1', 2)
+    ('p1', 2)
 ])]
 
 @dataclass(frozen=True, slots=True)
@@ -160,6 +160,19 @@ class Region:
         if self.width * self.height < sum(len(shape.tiles) for shape in shapes_to_fit):
             print('NOT ENOUGH TILES TO FIT SHAPES EVEN IF THEY ALL OVERLAP PERFECTLY')
             return False
+        
+        # what if we break things up
+        # split the rect into two halves
+        #  
+        
+        # we can treat our set of shapes as merely a number of tiles, not
+        # caring about shapes they belong to
+        # going one step up, we can treat our set of shapes as a bunch of
+        # combinations of 2 tiles, where 2 tiles have to stick together
+        
+        # ok can we make these heuristics work in all cases?
+        # what we're doing with these heuristics is essentially treating each
+        # shape as a bag of points which 
 
         # The part after here is too slow to solve the example. But it
         # turns out the two heuristics above were able to handle the actual
@@ -185,6 +198,9 @@ class Board:
     
     def is_occupied(self, tile: Point) -> bool:
         return self.occupier(tile) is not None
+    
+    def free_tile_count(self) -> int:
+        return self.base.area() - sum((len(shape.tiles) for _, shape in self.shapes), start=0)
 
     def free_tiles(self) -> Generator[Point]:
         for p in self.base:
@@ -220,8 +236,16 @@ class Board:
         return self.base.picture(draw)
 
 def ways_to_fit(board: Board, shapes: tuple[Shape, ...]) -> Generator[Board]:
-    # print(f'ways_to_fit({board}, {[shape.index for shape in shapes]})')
-    # input()
+    print(f'ways_to_fit({[(s[0], s[1].index) for s in board.shapes]} {[shape.index for shape in shapes]})')
+    print(board.free_tile_count(), sum(len(shape.tiles) for shape in shapes))
+    input()
+
+    # if the remaining number of tiles on the board is less than the total
+    # number of tiles in the remaining shapes we can return false straight
+    # away
+    if board.free_tile_count() < sum(len(shape.tiles) for shape in shapes):
+        print('glog')
+        return
 
     if not shapes:
         yield board
