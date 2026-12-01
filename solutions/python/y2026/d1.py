@@ -21,14 +21,20 @@ test_inputs = [
 43
 43
 76''', [
-        ('p1', 186276)
+        ('p1', 186276),
+        ('p2', 193050),
     ])
 ]
 
 from collections import Counter
 import math
 
-def p1(ip: str):
+def p1(ip: str) -> int:
     ids = [int(line) for line in ip.splitlines()]
     most_common = Counter(ids).most_common(3)
     return math.prod(value for value, count in most_common)
+
+def p2(ip: str) -> int:
+    ids = [int(line) for line in ip.splitlines()]
+    least_common = Counter(ids).most_common()[-3:]
+    return math.prod(value for value, count in least_common)
