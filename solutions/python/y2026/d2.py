@@ -65,7 +65,7 @@ def distance(prev_state: int, next_state: int) -> int:
         else (6 - prev_state) + next_state
     )
 
-def p2(ip: str) -> int:
+def p2_dumb(ip: str) -> int:
     state = 0
     remaining_letters = Counter(ip.strip())
     distance_travelled = 0
@@ -86,3 +86,40 @@ def p2(ip: str) -> int:
         state = next_state
 
     return distance_travelled
+
+def p2(ip: str) -> int:
+    # Since the robot starts at red, the way to make it travel the longest while
+    # reds remain will be to make it go to red. Each new red takes 6 steps to
+    # get to. So the distance travelled is 6 * (number of reds). Once we run out
+    # of reds, we have to go from red to violet (distance 5). But then we can
+    # just do violets again till we run out, so we travel 6 * 
+    # (number of violets - 1). After the last violet we'll go to blue;
+    # after the last blue we'll go to green; after the last green we'll go
+    # to yellow;, after the last yellow we'll go to orange; after the last
+    # orange we're done. Each transition between colours requires travelling 5
+    # steps since it's going to the immediately earlier colour in the list.
+    # So the overall formula is
+    # 6 * (number of reds + [number of violets - 1] + ... + [number of oranges
+    #  - 1]) + 5 * (number of colours other than red)
+    # = 6 * (total number - num colours not red) + 5 * (num colours not red))
+    # = 6 * (total number) + (-6 + 5) * (num colours not red) 
+    # = 6 * (total number) - (num colurs not red)
+    # = 6 * total number of waypoints - 5
+    
+    #return 6 * len(ip) - 5
+    # Oh, but this doesn't work! That's because an input may not contain all
+    # the colours! So we have to use the second to last formula.
+    #return 6 * len(ip) - sum(1 for c in COLOURS if c in ip and c != 'r')    
+    # nope, even that doesn't work because having colours missing also messes
+    # with the transitions!
+    # The sequence of colours we'll go to is red, then decreasing.
+
+    ip = ip.strip()
+
+    state_seq = [0, *sorted([
+        as_state(c) for c in COLOURS if c in ip and c != 'r'
+    ], reverse=True)]
+
+    transitions = [distance(ps, ns) for ps, ns in zip(state_seq, state_seq[1:])]
+
+    return 6 * (len(ip) - (len(state_seq) - 1)) + sum(transitions)
