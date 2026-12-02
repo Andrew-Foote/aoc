@@ -11,9 +11,26 @@ test_inputs = [
     ('example4', 'vvvvvv', [
         ('p1', 35),
     ]),
+    ('example5', 'rybryb', [
+        ('p2', 32),
+    ]),
+    ('example6', 'vrvbvg', [
+        ('p2', 33),
+    ]),
+    ('example7', 'groovyyoyo', [
+        ('p2', 55),
+    ]),
+    ('example8', 'roygbvroygbvroygbv', [
+        ('p2', 103),
+    ])
 ]
 
+from collections import Counter
+
 COLOURS = 'roygbv'
+
+def as_state(waypoint: str) -> int:
+    return COLOURS.index(waypoint)
 
 def p1(ip: str) -> int:
     # The robot's state can be represented by an integer from 0 to 5 inclusive,
@@ -30,7 +47,7 @@ def p1(ip: str) -> int:
     distance_travelled = 0
 
     for waypoint in ip.strip():
-        next_state = COLOURS.index(waypoint)
+        next_state = as_state(waypoint)
         
         distance_to_next = (
             next_state - state if next_state > state
@@ -38,6 +55,34 @@ def p1(ip: str) -> int:
         )
 
         distance_travelled += distance_to_next
+        state = next_state
+
+    return distance_travelled
+
+def distance(prev_state: int, next_state: int) -> int:
+    return (
+        next_state - prev_state if next_state > prev_state 
+        else (6 - prev_state) + next_state
+    )
+
+def p2(ip: str) -> int:
+    state = 0
+    remaining_letters = Counter(ip.strip())
+    distance_travelled = 0
+
+    while remaining_letters:
+        chosen_letter = max(
+            remaining_letters.keys(), 
+            key=lambda waypoint: distance(state, as_state(waypoint))
+        )
+
+        remaining_letters[chosen_letter] -= 1
+
+        if remaining_letters[chosen_letter] <= 0:
+            del remaining_letters[chosen_letter]
+
+        next_state = as_state(chosen_letter)
+        distance_travelled += distance(state, next_state)
         state = next_state
 
     return distance_travelled
