@@ -198,7 +198,7 @@ class AOC:
             'User-Agent': self.user_agent
         }
 
-    def sync_input(self, year: int, day: int) -> str:
+    def sync_input(self, year: int, day: int) -> None:
         dir_path = Path('input') / str(year)
         dir_path.mkdir(parents=True, exist_ok=True)
         input_path = dir_path / f'{day}.txt'
@@ -275,7 +275,9 @@ class AOC:
                 on conflict do nothing
             ''', (year, day, part, answer))
 
-    def submit_answer(self, year: int, day: int, part: int, answer: str) -> str:
+    def submit_answer(
+        self, year: int, day: int, part: int, answer: str
+    ) -> tuple[bool, str]:
         while self.db.execute('''select exists(
             select * from "failed_submission" where "year" = ? and "day" = ? and "part" = ?
             and ? - "timestamp" <= 60
@@ -336,7 +338,7 @@ class AOC:
 
         return success, body
 
-    def find_submitted_answers(self, year: int, day: int) -> bool:
+    def find_submitted_answers(self, year: int, day: int) -> dict[int, str]:
         url = f'https://adventofcode.com/{year}/day/{day}'        
         request = urllib.request.Request(url, headers=self.common_request_headers)
         response = urllib.request.urlopen(request)
