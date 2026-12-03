@@ -115,29 +115,23 @@ def p1(ip: str) -> int:
     nrows = len(rows)
     ncols = len(rows[0])
 
-    trees = []
+    count = 0
 
     for rownum, row in enumerate(rows):
         assert len(row) == ncols
 
         for colnum, col in enumerate(row):
             if col == '#':
-                trees.append((colnum, rownum))
+                max_size = min(nrows - rownum, ncols - colnum)
 
-    count = 0
+                for size in range(1, max_size):
+                    tl = (colnum, rownum)
+                    brx = colnum + size
+                    bry = rownum + size
+                    br = (brx, bry)
 
-    print('trees', trees)
-
-    for tree1, tree2 in it.combinations(trees, 2):
-        t1x, t1y = tree1
-        t2x, t2y = tree2
-
-        print('checking', tree1, tree2)
-
-        if t1y < t2y and t1x < t2x:
-            print('tl bl')
-            if is_square(rows, tree1, tree2):
-                print('is square')
-                count += 1
+                    if rows[bry][brx] == '#':
+                        if is_square(rows, tl, br):
+                            count += 1
 
     return count
