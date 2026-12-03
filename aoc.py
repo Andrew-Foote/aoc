@@ -435,7 +435,15 @@ class AOC:
                         "index" = "excluded"."index", "content" = "excluded"."content"
                 ''', (year, day, name, i, input_))
 
-                for i, (facet, answer) in enumerate(facets):
+                for i, facetdata in enumerate(facets):
+                    try:
+                        facet, answer = facetdata
+                    except ValueError:
+                        raise TypeError(
+                            f'{repr(facetdata)} is not a valid facet key-value '
+                            'pair, it should be of length 2'
+                        ) from None
+
                     self.db.execute('''
                         insert into "test_facet" ("year", "day", "name", "index")
                         values (?, ?, ?, ?)
