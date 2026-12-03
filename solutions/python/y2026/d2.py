@@ -88,6 +88,8 @@ def p2_dumb(ip: str) -> int:
     return distance_travelled
 
 def p2(ip: str) -> int:
+    ip = ip.strip()
+    
     # Since the robot starts at red, the way to make it travel the longest while
     # reds remain will be to make it go to red. Each new red takes 6 steps to
     # get to. So the distance travelled is 6 * (number of reds). Once we run out
@@ -112,9 +114,7 @@ def p2(ip: str) -> int:
     #return 6 * len(ip) - sum(1 for c in COLOURS if c in ip and c != 'r')    
     # nope, even that doesn't work because having colours missing also messes
     # with the transitions!
-    # The sequence of colours we'll go to is red, then decreasing.
-
-    ip = ip.strip()
+    #The sequence of colours we'll go to is red, then decreasing.
 
     state_seq = [0, *sorted([
         as_state(c) for c in COLOURS if c in ip and c != 'r'
@@ -123,3 +123,5 @@ def p2(ip: str) -> int:
     transitions = [distance(ps, ns) for ps, ns in zip(state_seq, state_seq[1:])]
 
     return 6 * (len(ip) - (len(state_seq) - 1)) + sum(transitions)
+
+    
