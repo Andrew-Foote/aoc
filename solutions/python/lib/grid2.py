@@ -1,22 +1,34 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 import functools as ft
-import itertools as it
-from typing import Self
+import math
+from typing import assert_never, overload, Self
 
 @dataclass(frozen=True, slots=True)
 class Vec:
     x: int
     y: int
 
+    def __add__(self, other: 'Vec') -> 'Vec':
+        return Vec(self.x + other.x, self.y + other.y)
+
+    def __neg__(self) -> 'Vec':
+        return Vec(-self.x, -self.y)
+
     def rot_clockwise(self) -> 'Vec':
         return Vec(-self.y, self.x)
+
+    def rot_anticlockwise(self) -> 'Vec':
+        return Vec(self.y, -self.x)
     
     def hflip(self) -> 'Vec':
         return Vec(-self.x, self.y)
 
-    def __add__(self, other: 'Vec') -> 'Vec':
-        return Vec(self.x + other.x, self.y + other.y)
+def dot_prod(u: Vec, v: Vec) -> int:
+    return u.x * v.x + u.y * v.x
+
+def orthogonal(u: Vec, v: Vec) -> bool:
+    return dot_prod(u, v) == 0
 
 NORTH = Vec(0, -1)
 EAST = Vec(1, 0)
@@ -29,21 +41,35 @@ class Point:
     x: int
     y: int
 
-    def __iter__(self) -> Iterator[int]:
+    def __iter__(self) -> Generator[int]:
         yield self.x
         yield self.y
 
-    def __add__(self, other: 'Vec') -> 'Point':
+    def __add__(self, other: Vec) -> 'Point':
         return Point(self.x + other.x, self.y + other.y)
+
+    @overload
+    def __sub__(self, other: 'Point') -> 'Vec':
+        ...
+
+    @overload
+    def __sub__(self, other: 'Vec') -> 'Point':
+        ...
+
+    def __sub__(self, other):
+        if isinstance(other, Point):
+            return Vec(self.x - other.x, self.y - other.y)
+        elif isinstance(other, Vec):
+            return self + (-other)
+        else:
+            assert_never()
+
+def euc_dist(p: Point, q: Point) -> float:
+    return math.sqrt((q.x - p.x)**2 + (q.y - p.y)**2)
     
 @dataclass(frozen=True, slots=True)
 class Rect:
-    # The coordinates of the cell INSIDE the rectangle and directly at its top
-    # left.
     tl: Point
-
-    # The coordinates of the cell OUTSIDE the rectangle and directly at its
-    # bottom right.
     br: Point
 
     @property
@@ -61,6 +87,14 @@ class Rect:
     @property
     def bottom(self) -> int:
         return self.br.y
+
+    @property
+    def tr(self) -> Point:
+        return Point(self.right, self.top)
+
+    @property
+    def bl(self) -> Point:
+        return Point(self.left, self.bottom)
     
     @property
     def width(self) -> int:
@@ -75,8 +109,16 @@ class Rect:
 
     def __contains__(self, p: Point) -> bool:
         return self.left <= p.x < self.right and self.top <= p.y < self.bottom
+
+    def includes(self, inner: 'Rect') -> bool:
+        return (
+            self.top <= inner.top
+            and inner.bottom <= self.bottom
+            and self.left <= inner.left
+            and inner.right <= self.right
+        )
     
-    def __iter__(self) -> Iterator[Point]:
+    def __iter__(self) -> Generator[Point]:
         for x in range(self.left, self.right):
             for y in range(self.top, self.bottom):
                 yield Point(x, y)
@@ -93,6 +135,14 @@ class Rect:
             lines.append(''.join(line_chars))
 
         return '\n'.join(lines)
+
+    def inner_corners(self) -> tuple[Point, Point, Point, Point]:
+        return (
+            self.tl, 
+            self.tr - Vec(1, 0),
+            self.br - Vec(1, 1),
+            self.bl - Vec(0, 1)
+        )
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Grid:
@@ -113,6 +163,10 @@ class Grid:
         for row in self.rows[1:]:
             if len(row) != self.width:
                 raise ValueError('grid rows differ in length')
+
+    @classmethod
+    def parse(cls, src: str) -> Self:
+        return cls([list(line) for line in src.splitlines()])
 
     @ft.cache
     def rect(self) -> Rect:
