@@ -7,6 +7,23 @@ o??v???y
 ??b?????
 ???''', [
         ('p1', 16)
+    ]),
+    ('example2', '''\
+rro??
+?g
+?g???
+??r?????
+??g?
+??
+yy?v?o
+???v
+b?g??
+?y??v?or
+????r?o
+??
+?????
+?r??v?r''', [
+        ('p2', 16)
     ])
 ]
 
@@ -37,6 +54,19 @@ def colourings(barcode: str) -> Generator[str]:
             chars[unknown] = comb[i]
 
         yield ''.join(chars)
+
+
+def min_period(barcode: str) -> int:
+    n = len(barcode)
+
+    for possible_period in range(1, n + 1):
+        for r in range(possible_period):
+            chars = barcode[r::possible_period]
+
+            if len(set(chars) - {'?'}) > 1:
+                break
+        else:
+            return possible_period
 
 def p1(ip: str) -> int:
     barcodes = ip.splitlines()
@@ -86,18 +116,6 @@ def p1(ip: str) -> int:
 
     # ok so here's an alternate strategy
 
-    def min_period(barcode: str) -> int:
-        n = len(barcode)
-
-        for possible_period in range(1, n + 1):
-            for r in range(possible_period):
-                chars = barcode[r::possible_period]
-
-                if len(set(chars) - {'?'}) > 1:
-                    break
-            else:
-                return possible_period
-    
     periods: list[int] = []
 
     i = 0
@@ -107,3 +125,8 @@ def p1(ip: str) -> int:
         periods.append(min_period(barcode))        
 
     return sum(periods)
+
+def p2(ip: str) -> int:
+    barcodes = ip.splitlines()
+    barcode = ''.join(barcodes)
+    return min_period(barcode)
