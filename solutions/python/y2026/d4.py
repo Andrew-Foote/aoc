@@ -39,6 +39,8 @@ def min_period(barcode: str) -> int:
         else:
             return possible_period
 
+    assert False
+
 def p1(ip: str) -> int:
     barcodes = ip.splitlines()
     return sum(map(min_period, barcodes))
