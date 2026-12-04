@@ -19,9 +19,8 @@ def period(s: str) -> int:
     for i in range(1, n + 1):
         q, r = divmod(n, i)
 
-        if r == 0:
-            if s[:i] * q == s:
-                return i
+        if s[:i] * q + s[:i][:r] == s:
+            return i
 
     assert False
 
@@ -29,7 +28,7 @@ COLOURS = 'roygbv'
 
 def colourings(barcode: str) -> Generator[str]:
     unknowns = [i for i in range(len(barcode)) if barcode[i] == '?']
-    combs = it.combinations_with_replacement(COLOURS, len(unknowns))
+    combs = it.product(COLOURS, repeat=len(unknowns))
 
     for comb in combs:
         chars = list(barcode)
@@ -57,17 +56,17 @@ def p1(ip: str) -> int:
 
     periods: list[int] = []
 
+    i = 0
     for barcode in barcodes:
+        print(f'barcode {i} : {barcode}')
+        i += 1
         min_period = None
 
         for colouring in colourings(barcode):
             p = period(colouring)
-            print(f'period for {colouring}: {p}')
 
             if min_period is None or p < min_period:
                 min_period = p
-
-        input()
 
         assert min_period is not None
         periods.append(min_period)        
