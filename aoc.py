@@ -1,21 +1,19 @@
-from abc import ABC
 import datetime
 import functools as ft
-import importlib
 import logging
-import os
 from pathlib import Path
 import re
 import sqlite3
 import sys
 import tempfile
 import tomllib
-from typing import Iterator, Optional
+from typing import Optional
 import urllib.parse
 import urllib.request
 import methodlib
-from methods import haskell, python, sql
+from methods import haskell, prolog, python, sql
 from utils import newlineescape
+from zoneinfo import ZoneInfo
 
 logging.basicConfig(
     filename='requests.log', encoding='utf-8', level=logging.INFO,
@@ -245,8 +243,8 @@ class AOC:
         # last resort: send a HTTP request to the website
         url = f'https://adventofcode.com/{year}/day/{day}/input'
         request = urllib.request.Request(url, headers=self.common_request_headers)
-        response = urllib.request.urlopen(request)
         logging.info('GET %s', url)
+        response = urllib.request.urlopen(request)
         
         with response:
             content = response.read().decode('utf-8')
@@ -297,8 +295,8 @@ class AOC:
             headers=self.common_request_headers
         )
 
-        response = urllib.request.urlopen(request)
         logging.info(f'POST {url} {encoded_data}')
+        response = urllib.request.urlopen(request)
 
         with response:
             content = response.read().decode('utf-8')
@@ -341,8 +339,8 @@ class AOC:
     def find_submitted_answers(self, year: int, day: int) -> dict[int, str]:
         url = f'https://adventofcode.com/{year}/day/{day}'        
         request = urllib.request.Request(url, headers=self.common_request_headers)
-        response = urllib.request.urlopen(request)
         logging.info(f'GET {url}')
+        response = urllib.request.urlopen(request)
 
         with response:
             content = response.read().decode('utf-8')
@@ -471,7 +469,8 @@ if __name__ == '__main__':
         description = 'Automates aspects of solving Advent of Code problems.'
     )
 
-    today = datetime.date.today()
+    today = datetime.datetime.now(ZoneInfo('EST'))
+    print(today)
     parser.add_argument('-m', '--method', choices=methodlib.methods.keys(), default='python')
     parser.add_argument('-y', '--year', type=int)
     parser.add_argument('-d', '--day', type=int)
@@ -497,7 +496,7 @@ if __name__ == '__main__':
 
     if args.day is None:
         if year == today.year and today.month == 12 and today.day <= 25:
-                day = today.day
+            day = today.day
         else:
             print(
                 f'There is no puzzle today for Advent of Code {year}. Please specify the day using'
