@@ -54,22 +54,56 @@ def p1(ip: str) -> int:
     # we could iterate over all possible subsittutions within the ?s and then
     # do the no-?s thing
 
+    # periods: list[int] = []
+
+    # i = 0
+    # for barcode in barcodes:
+    #     print(f'barcode {i} : {barcode}')
+    #     i += 1
+    #     min_period = None
+
+    #     for colouring in colourings(barcode):
+    #         p = period(colouring)
+
+    #         if min_period is None or p < min_period:
+    #             min_period = p
+
+    #     assert min_period is not None
+    #     periods.append(min_period)        
+
+    # return sum(periods)
+
+    # o? ?v ?? ?y
+    # its period will be at most len = 8
+    # it can't be period 1 because o appears at index 0 (div by 1)
+    #   but v appears at index 3 (div by 1)
+    # it can't be period 2 because v appears at index 3 (odd)
+    #   but y appears at index 7 (odd)
+    # it can't be period 3 because o appears at index 0 (= 0 mod 3)
+    #   but v appears at index 3 (= 0 mod 3)
+    # it can't be period 4 because v appears at index 3 (= 3 mod 4)
+    #   but y appears at index 7 (= 3 mod 4)
+
+    # ok so here's an alternate strategy
+
+    def min_period(barcode: str) -> int:
+        n = len(barcode)
+
+        for possible_period in range(1, n + 1):
+            for r in range(possible_period):
+                chars = barcode[r::possible_period]
+
+                if len(set(chars) - {'?'}) > 1:
+                    break
+            else:
+                return possible_period
+    
     periods: list[int] = []
 
     i = 0
     for barcode in barcodes:
         print(f'barcode {i} : {barcode}')
         i += 1
-        min_period = None
-
-        for colouring in colourings(barcode):
-            p = period(colouring)
-
-            if min_period is None or p < min_period:
-                min_period = p
-
-        assert min_period is not None
-        periods.append(min_period)        
+        periods.append(min_period(barcode))        
 
     return sum(periods)
-
