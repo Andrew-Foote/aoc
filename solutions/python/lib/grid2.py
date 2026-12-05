@@ -168,9 +168,19 @@ class Grid:
     def parse(cls, src: str) -> Self:
         return cls([list(line) for line in src.splitlines()])
 
+    @classmethod
+    def from_dims(cls, width: int, height: int, value: str=' ') -> Self:
+        return cls([[value for _ in range(width)] for _ in range(height)])
+
     @ft.cache
     def rect(self) -> Rect:
         return Rect(Point(0, 0), Point(self.width, self.height))
+
+    def picture(self) -> str:
+        return self.rect().picture(lambda p: self[p])
     
     def __getitem__(self, p: Point) -> str:
         return self.rows[p.y][p.x]
+
+    def __setitem__(self, p: Point, v: str) -> None:
+        self.rows[p.y][p.x] = v
