@@ -1,10 +1,14 @@
 test_inputs = [
     ('example1', '[9] [*9] [/2] [1->9] [oct] [bksp]', [
-        ('p1', 4268)
+        ('p1', 4268),
+        ('p2', 35332647),
     ])
 ]
 
 from collections.abc import Generator
+
+def parse(ip: str) -> list[str]:
+    return [btn.lstrip('[').rstrip(']') for btn in ip.split()]
 
 def press(btn: str, value: int) -> int:
     if btn == 'bksp':
@@ -26,12 +30,16 @@ def press(btn: str, value: int) -> int:
         else:
             return int(str(value) + btn)
 
+def modulated_press(btn: str, value: int) -> int:
+    after = press(btn, value)
+    return after if after <= 9999 else value
+
 def next_numbers(buttons: list[str], current: int) -> Generator[int]:
     for button in buttons:
-        yield press(button, current)
+        yield modulated_press(button, current)
 
 def p1(ip: str) -> int:
-    buttons = [btn.lstrip('[').rstrip(']') for btn in ip.split()]
+    buttons = parse(ip)
     reachable = {0}
 
     for _ in range(3):
@@ -39,6 +47,23 @@ def p1(ip: str) -> int:
 
         for current in reachable:
             nexts.update(next_numbers(buttons, current))
+
+        reachable |= nexts
+
+    return sum(reachable)
+
+def p2(ip: str) -> int:
+    buttons = parse(ip)
+    reachable = {0}
+
+    while True:
+        nexts: set[int] = set()
+
+        for current in reachable:
+            nexts.update(next_numbers(buttons, current))
+
+        if nexts.issubset(reachable):
+            break
 
         reachable |= nexts
 
