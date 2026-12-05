@@ -1,23 +1,5 @@
 # adapted from solution written in 2019
-
-def run(program: list[int]) -> None:
-    counter = 0
-
-    while True:
-        opcode = program[counter]
-
-        if opcode == 99:
-            break
-        elif opcode == 1:
-            a, b, c = program[counter + 1:counter + 4]
-            program[c] = program[a] + program[b]
-        elif opcode == 2:
-            a, b, c = program[counter + 1:counter + 4]
-            program[c] = program[a] * program[b]
-        else:
-            raise ValueError(f'unknown opcode {opcode} at position {counter}')
-
-        counter += 4
+from solutions.python.y2019.intcode import parse, run
 
 def test(program: list[int], noun: int, verb: int) -> int:
     program = program.copy()
@@ -25,9 +7,6 @@ def test(program: list[int], noun: int, verb: int) -> int:
     program[2] = verb
     run(program)
     return program[0]
-
-def parse(ip: str) -> list[int]:
-    return list(map(int, ip.split(',')))
 
 def p1(ip: str) -> int:
     return test(parse(ip), 12, 2)
