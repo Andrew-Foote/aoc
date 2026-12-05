@@ -9,11 +9,18 @@ class Vec:
     x: int
     y: int
 
+    def __iter__(self) -> Generator[int]:
+        yield self.x
+        yield self.y
+
     def __add__(self, other: 'Vec') -> 'Vec':
         return Vec(self.x + other.x, self.y + other.y)
 
     def __neg__(self) -> 'Vec':
         return Vec(-self.x, -self.y)
+
+    def __rmul__(self, scalar: int) -> 'Vec':
+        return Vec(scalar * self.x, scalar * self.y)
 
     def rot_clockwise(self) -> 'Vec':
         return Vec(-self.y, self.x)
