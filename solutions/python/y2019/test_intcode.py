@@ -84,3 +84,25 @@ def test_d5_larger_example(ip: int) -> None:
     ops: list[int] = []
     run(program, (lambda: ip), lambda v: ops.append(v), max_steps=1000)
     assert ops == [999 if ip < 8 else 1000 if ip == 8 else 1001]
+
+def test_quine() -> None:
+    src = '109,1,204,-1,1001,100,1,100,1008,100,16,101,1006,101,0,99'
+    program = parse(src)
+    ops: list[int] = []
+    run(program, writer=lambda v: ops.append(v), max_steps=10000)
+    assert ops == [int(d) for d in src.split(',')]
+
+def test_16_digit_number() -> None:
+    src = '1102,34915192,34915192,7,4,7,99,0'
+    program = parse(src)
+    ops: list[int] = []
+    run(program, writer=lambda v: ops.append(v), max_steps=10000)
+    num, = ops
+    assert len(str(num)) == 16
+
+def test_large_number() -> None:
+    src = '104,1125899906842624,99'
+    program = parse(src)
+    ops: list[int] = []
+    run(program, writer=lambda v: ops.append(v), max_steps=10000)
+    assert ops == [1125899906842624]

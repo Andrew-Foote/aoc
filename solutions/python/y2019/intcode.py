@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import dataclass
 from enum import Enum
 
 def parse(src: str) -> list[int]:
@@ -7,6 +8,7 @@ def parse(src: str) -> list[int]:
 class Mode(Enum):
     POSITION = 0
     IMMEDIATE = 1
+    RELATIVE = 2
 
 def get_mode(value: int, param_index: int) -> Mode:
     return Mode((value // 10 ** (param_index + 2)) % 10)
@@ -15,28 +17,72 @@ class ArgType(Enum):
     INPUT = 'i'
     OUTPUT = 'o'
 
-def get_args(program: list[int], pc: int, schema: str) -> list[int]:
-    parsed_schema = [ArgType(char) for char in schema]
-    args: list[int] = []
+@dataclass 
+class ProgramState:
+    memory: list[int]
+    program_counter: int
+    relative_base: int
 
-    for param_index, arg_type in enumerate(parsed_schema):
-        base_arg = program[pc + param_index + 1]
-        mode = get_mode(program[pc], param_index)
+    def memget(self, address: int) -> int:
+        if address < 0:
+            raise ValueError('negative addresses are invalid')
 
-        match arg_type:
-            case ArgType.OUTPUT:
-                assert mode == Mode.POSITION
-                arg = base_arg
-            case ArgType.INPUT:
-                match mode:
-                    case Mode.POSITION:
-                        arg = program[base_arg]
-                    case Mode.IMMEDIATE:
-                        arg = base_arg
+        if address > len(self.memory):
+            return 0
+        
+        return self.memory[address]
 
-        args.append(arg)
+    def memset(self, address: int, value: int) -> None:
+        if address < 0:
+            raise ValueError('negative addresses are invalid')
 
-    return args
+        memsize = len(self.memory)
+
+        if address >= memsize:
+            print(f'extending memory to {address + 1}')
+            self.memory.extend([0] * (address + 1 - memsize))
+
+        self.memory[address] = value
+
+    def get_args(self, schema: str) -> list[int]:
+        memget = self.memget
+        pc = self.program_counter
+        rb = self.relative_base
+
+        parsed_schema = [ArgType(char) for char in schema]
+        args: list[int] = []
+
+        for param_index, arg_type in enumerate(parsed_schema):
+            base_arg = memget(pc + param_index + 1)
+            mode = get_mode(memget(pc), param_index)
+
+            match arg_type:
+                case ArgType.OUTPUT:
+                    match mode:
+                        case Mode.POSITION:
+                            arg = base_arg
+                        case Mode.RELATIVE:
+                            arg = base_arg + rb
+                        case _:
+                            raise RuntimeError(
+                                f'invalid mode {mode} for output arg type'
+                            )
+                case ArgType.INPUT:
+                    match mode:
+                        case Mode.POSITION:
+                            arg = memget(base_arg)
+                        case Mode.IMMEDIATE:
+                            arg = base_arg
+                        case Mode.RELATIVE:
+                            arg = memget(base_arg + rb)
+                        case _:
+                            raise RuntimeError(
+                                f'invalid mode {mode} for input arg type'
+                            )
+
+            args.append(arg)
+
+        return args
 
 def read_zero() -> int:
     return 0
@@ -45,14 +91,14 @@ def write_nothing(v: int) -> None:
     pass
 
 def run(
-    program: list[int],
+    mem: list[int],
     reader: Callable[[], int]=read_zero, 
     writer: Callable[[int], None]=write_nothing,
     *,
     max_steps: int | None=None
 ) -> None:
 
-    pc = 0
+    state = ProgramState(mem, 0, 0)
     i = 0
 
     while True:
@@ -61,41 +107,52 @@ def run(
         if max_steps is not None and i > max_steps:
             raise RuntimeError('max steps exceeded')
 
-        current = program[pc]
+        current = mem[state.program_counter]
         opcode = current % 100
 
         match opcode:
             case 1:
-                a, b, c = get_args(program, pc, 'iio')
-                program[c] = a + b
-                pc += 4
+                a, b, c = state.get_args('iio')
+                state.memset(c, a + b)
+                state.program_counter += 4
             case 2:
-                a, b, c = get_args(program, pc, 'iio')
-                program[c] = a * b
-                pc += 4
+                a, b, c = state.get_args('iio')
+                state.memset(c, a * b)
+                state.program_counter += 4
             case 3:
-                a, = get_args(program, pc, 'o')
-                program[a] = reader()
-                pc += 2
+                a, = state.get_args('o')
+                state.memset(a, reader())
+                state.program_counter += 2
             case 4:
-                a, = get_args(program, pc, 'i')
+                a, = state.get_args('i')
                 writer(a)
-                pc += 2
+                state.program_counter += 2
             case 5:
-                a, b = get_args(program, pc, 'ii')
-                pc = b if a else pc + 3
+                a, b = state.get_args('ii')
+                state.program_counter = (
+                    b if a else state.program_counter + 3
+                )
             case 6:
-                a, b = get_args(program, pc, 'ii')
-                pc = b if not a else pc + 3
+                a, b = state.get_args('ii')
+                state.program_counter = (
+                    b if not a else state.program_counter + 3
+                )
             case 7:
-                a, b, c = get_args(program, pc, 'iio')
-                program[c] = int(a < b)
-                pc += 4
+                a, b, c = state.get_args('iio')
+                state.memset(c, int(a < b))
+                state.program_counter += 4
             case 8:
-                a, b, c = get_args(program, pc, 'iio')
-                program[c] = int(a == b)
-                pc += 4
+                a, b, c = state.get_args('iio')
+                state.memset(c, int(a == b))
+                state.program_counter += 4
+            case 9:
+                a, = state.get_args('i')
+                state.relative_base += a
+                state.program_counter += 2
             case 99:
                 return
             case _:
-                raise ValueError(f'unknown opcode {opcode} at position {pc}')
+                raise ValueError(
+                    f'unknown opcode {opcode} at position '
+                    f'{state.program_counter}'
+                )
