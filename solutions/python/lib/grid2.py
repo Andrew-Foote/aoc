@@ -1,4 +1,4 @@
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterable
 from dataclasses import dataclass
 import functools as ft
 import math
@@ -76,6 +76,29 @@ def euc_dist(p: Point, q: Point) -> float:
     
 @dataclass(frozen=True, slots=True)
 class Rect:
+    @classmethod
+    def bounding(cls, points: Iterable[Point]) -> Self:
+        points_list = list(points)
+        xmin = xmax = ymin = ymax = None
+
+        for p in points_list:
+            if xmin is None or p.x < xmin:
+                xmin = p.x
+            if xmax is None or p.x > xmax:
+                xmax = p.x
+            if ymin is None or p.y < ymin:
+                ymin = p.y
+            if ymax is None or p.y > ymax:
+                ymax = p.y
+
+        assert (
+            xmin is not None and xmax is not None 
+            and ymin is not None and ymax is not None
+        )
+        tl = Point(xmin, ymin)
+        tr = Point(xmax + 1, ymax + 1)
+        return cls(tl, tr)
+
     tl: Point
     br: Point
 
