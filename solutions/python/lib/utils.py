@@ -1,3 +1,4 @@
+from collections.abc import Callable
 import itertools as it
 import functools as ft
 import operator
@@ -50,6 +51,35 @@ def interleave(it1: Iterable[int], it2: Iterable[int]) -> Iterator[int]:
 		while nxt2 < nxt1:
 			yield nxt2
 			nxt2 = next(itr2)
+
+def cycle_info_floyd[T](x0: T, f: Callable[[T], T]) -> tuple[int, int]:
+	tortoise = hare = x0
+
+	while True:
+		tortoise = f(tortoise)
+		hare = f(f(hare))
+
+		if tortoise == hare:
+			break
+	
+	s = 0
+	tortoise = x0
+
+	while tortoise != hare:
+		tortoise = f(tortoise)
+		hare = f(hare)
+		s += 1
+
+	L = 0
+
+	while True:
+		hare = f(hare)
+		L += 1
+
+		if tortoise == hare:
+			break
+
+	return s, L
 
 if __name__ == '__main__':
 	import doctest
