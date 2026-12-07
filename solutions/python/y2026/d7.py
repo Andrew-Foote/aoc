@@ -12,6 +12,7 @@ D is between E and B''', [
     ])
 ]
 
+from collections import defaultdict
 from dataclasses import dataclass
 import re
 from typing import assert_never
@@ -49,6 +50,17 @@ def get_lname(clause: Clause) -> str:
         case _:
             assert_never()
 
+def quality(clause: Clause) -> int:
+    match clause:
+        case IsAt():
+            return 1
+        case IsAtFrom():
+            return 2
+        case IsBetween():
+            return 3
+        case _:
+            assert_never()
+
 IS_AT_PAT = r'(\w+) is at ([+-]?\d+),([+-]?\d+)'
 IS_AT_FROM_PAT = r'(\w+) is ([+-]?\d+),([+-]?\d+) from (\w+)'
 IS_BETWEEN_PAT = r'(\w+) is between (\w+) and (\w+)'
@@ -72,15 +84,16 @@ def parse(ip: str) -> list[Clause]:
     return clauses
 
 def solve(clauses: list[Clause]) -> Point:
-    keyed_by_lname: dict[str, Clause] = {}
+    keyed_by_lname: defaultdict[str, list[Clause]] = defaultdict(list)
 
     for clause in clauses:
         lname = get_lname(clause)
-        assert lname not in keyed_by_lname
-        keyed_by_lname[lname] = clause
+        keyed_by_lname[lname].append(clause)
 
     def get_value(name: str) -> Point:
-        clause = keyed_by_lname[name]
+        clauses = keyed_by_lname[name]
+        clauses.sort(key=quality)
+        clause = clauses[0]
 
         match clause:
             case IsAt(_, loc):
