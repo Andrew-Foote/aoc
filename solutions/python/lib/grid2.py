@@ -22,6 +22,9 @@ class Vec:
     def __rmul__(self, scalar: int) -> 'Vec':
         return Vec(scalar * self.x, scalar * self.y)
 
+    def __floordiv__(self, scalar: int) -> 'Vec':
+        return Vec(self.x // scalar, self.y // scalar)
+
     def rot_clockwise(self) -> 'Vec':
         return Vec(-self.y, self.x)
 
@@ -70,6 +73,8 @@ class Point:
             return self + (-other)
         else:
             assert_never()
+
+ORIGIN = Point(0, 0)
 
 def euc_dist(p: Point, q: Point) -> float:
     return math.sqrt((q.x - p.x)**2 + (q.y - p.y)**2)
