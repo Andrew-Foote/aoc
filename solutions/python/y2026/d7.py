@@ -20,6 +20,7 @@ import re
 from typing import assert_never, Self
 import functools as ft
 from fractions import Fraction
+import numpy as np
 from solutions.python.lib.grid2 import ORIGIN, Point, Vec
 
 def midpoint(p1: Point, p2: Point) -> Point:
@@ -124,6 +125,35 @@ def const(value: int | Fraction) -> AffComb:
 def eqn(lhs: AffComb, rhs: AffComb) -> AffComb:
     return lhs - rhs
 
+def solve(eqns: list[AffComb], target: str) -> int:
+    xs = sorted(set().union(*(eqn.vars() for eqn in eqns)))
+    n = len(xs)
+    index_map: dict[str, int] = {x: i for i, x in enumerate(xs)}
+
+    A_rows: list[list[Fraction]] = []
+    b_entries: list[Fraction] = []
+
+    for eqn in eqns:
+        A_rows.append([eqn[xs[j]] for j in range(n)])
+        b_entries.append(-eqn.const_coeff)
+
+    # to solve Ax = b, if A was square, we'd find the inverse A^-1, then
+    # x = A^-1 Ax = A^-1 b
+    # 
+
+    A = np.array(A_rows).astype(float)
+    print(A.shape)
+    # m = number of rows = number of eqns
+    # n = number of columns = number of variables
+    # if there are less eqns than variables there will definitely be many
+    # solutions
+    # so we expect m < n to be false, i.e. m >= n
+    print(A)
+    Ainv = np.linalg.pinv(A)
+    b = np.array(b_entries)
+    s = Ainv @ b
+    return int(s[index_map[target]])
+
 IS_AT_PAT = r'(\w+) is at ([+-]?\d+),([+-]?\d+)'
 IS_AT_FROM_PAT = r'(\w+) is ([+-]?\d+),([+-]?\d+) from (\w+)'
 IS_BETWEEN_PAT = r'(\w+) is between (\w+) and (\w+)'
@@ -149,40 +179,6 @@ def parse(ip: str) -> tuple[list[AffComb], list[AffComb]]:
             raise Exception(f'unparsable line: {line}')
 
     return x_eqns, y_eqns
-
-def solve(clauses: list[AffComb], target: str) -> Fraction:
-    index: defaultdict[str, list[AffComb]] = defaultdict(list)
-
-    for clause in clauses:
-        for x in clause.vars():
-            index[x].append(clause)
-
-    expr = var(target)
-    eliminated: set[str] = set()
-
-    while (xs := list(expr.vars())):
-        print(f'new expr', expr)
-        input()
-
-        for x in xs:
-            if x not in eliminated:
-                print(f'what we know about {x}:')
-                print(', '.join(f'{x} = {e.rhs_for_subject(x)}' for e in index[x]))
-
-                for info in index[x]:
-                    e = info.rhs_for_subject(x)
-
-                    if all(y not in eliminated for y in e.vars()):
-                        print(f'eliminating {x} with {e}; current elimmed: {eliminated}')
-                        eliminated.add(x)
-                        expr = expr.subst(x, e)
-                        break
-                else:
-                    continue
-
-                break
-
-    return expr.const_coeff
 
 def p1(ip: str) -> str:
     x, y = parse(ip)
