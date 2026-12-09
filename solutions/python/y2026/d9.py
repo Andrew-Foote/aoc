@@ -52,7 +52,7 @@ def parse(ip: str) -> Grid:
 def reconstruction(grid: Grid) -> Grid:
     # all traces connect in exactly two directions
     damaged_traces = {p for p in grid.rect() if grid[p] == '.'}
-    
+
     while True:
         traces_to_add: dict[Point, str] = {}
 
@@ -98,3 +98,28 @@ def reconstruction(grid: Grid) -> Grid:
 def reconstruction_lines(ip: str) -> str:
     grid = parse(ip)
     return reconstruction(grid).picture()
+
+PRINTING_TIMES = {
+    '|': 2,
+    '-': 3,
+    'F': 5,
+    '7': 7,
+    'L': 11,
+    'J': 13,
+}
+
+def position_factor(p: Point) -> int:
+    return 1 + p.y + 1000 * p.x
+
+def printing_time(grid: Grid) -> int:
+    total = 0
+
+    for p in grid.rect():
+        if grid[p] not in '#.':
+            total += PRINTING_TIMES[grid[p]] * position_factor(p)
+
+    return total
+
+def p1(ip: str) -> int:
+    grid = reconstruction(parse(ip))
+    return printing_time(grid)
