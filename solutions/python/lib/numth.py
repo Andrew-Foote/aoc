@@ -170,11 +170,11 @@ class ResidueClass:
 
 		return a + math.floor((ub - a) / m) * m
 	
-	def bound(self, start: int, stop: int) -> range:
-		"""Return a range consisting of all solutions within the given
-		bounds."""
+	# def bound(self, start: int, stop: int) -> range:
+	# 	"""Return a range consisting of all solutions within the given
+	# 	bounds."""
 
-		return range(self.minsol(start), stop, self.modulus)
+	# 	return range(self.minsol(start), stop, self.modulus)
 
 def solve_lincong(a: int, b: int, m: int) -> ResidueClass | None:
 	"""Solve the linear congruence ax = b (mod m), returning either a
