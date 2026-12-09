@@ -1,9 +1,20 @@
 from collections import Counter
 import itertools as it
+import math
+
 from solutions.python.lib.numth import (
+	inv_trig,
 	primes_by_trial_division, primes, prime_factors, eea, ResidueClass,
 	solve_coprime_congs, solve_congs
 )
+
+def test_inv_trig() -> None:
+	assert math.ceil(inv_trig(1)) == 1
+	assert math.ceil(inv_trig(2)) == 2
+	assert math.ceil(inv_trig(3)) == 3
+	assert math.ceil(inv_trig(4)) == 3
+	assert math.ceil(inv_trig(5)) == 3
+	assert math.ceil(inv_trig(6)) == 3
 
 def test_primes_by_trial_division() -> None:
 	ps = primes_by_trial_division()

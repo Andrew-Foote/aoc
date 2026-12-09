@@ -7,6 +7,25 @@ import itertools as it
 import math
 from typing import Iterator
 
+def trig(n: int) -> int:
+	"""Return the n'th triangular number, i.e. n(n + 1)/2."""
+	return n * (n + 1) // 2
+
+def inv_trig(y: float) -> float:
+	"""Returns the unique x >= -1/2 such that x(x + 1)/2 = y."""
+
+	# x(x + 1)/2 = y is equivalent to x^2 + x - 2y = 0 which is a quadratic
+	# equation with discriminant 1 + 8y; hence it is solvable iff 1 + 8y >= 0,
+	# i.e. y >= -1/8. Its greatest solution is (sqrt(1 + 8y) - 1)/2.
+
+	# Note: the floor of this value is the unique integer n such that T_n <= x
+	# < T_(n + 1), i.e. the greatest triangular number <= x.
+	#
+	# The ceiling of this value is the unique n with T_(n - 1) < x <= T_n, i.e.
+	# # the smallest triangular number >= x. 
+
+	return (math.sqrt(1 + 8 * y) - 1)/2
+
 def primes_by_trial_division() -> Iterator[int]:
 	"""A simple prime generator using trial division."""
 	nums: Iterator[int] = it.count(2)
