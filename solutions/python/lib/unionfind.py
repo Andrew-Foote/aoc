@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -15,11 +16,6 @@ class UnionFind[T]:
 
     def add_singleton(self, elem: T) -> None:
         self.rank_dict[elem] = 0
-
-    def add_pair(self, a: T, b: T) -> None:
-        self.add_singleton(a)
-        self.add_singleton(b)
-        self.union(a, b)
 
     def find(self, elem: T) -> T:
         parent_dict = self.parent_dict
@@ -51,3 +47,17 @@ class UnionFind[T]:
 
         if a_rank == b_rank:
             rank_dict[a] += 1
+    
+    def add_pair(self, a: T, b: T) -> None:
+        self.add_singleton(a)
+        self.add_singleton(b)
+        self.union(a, b)
+
+    def as_sets(self) -> defaultdict[T, set[T]]:
+        result: defaultdict[T, set[T]] = defaultdict(set)
+
+        for elem in self.rank_dict.keys():
+            id_ = self.find(elem)
+            result[id_].add(elem)
+
+        return result
