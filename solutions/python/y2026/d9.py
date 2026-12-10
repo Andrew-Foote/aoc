@@ -40,6 +40,17 @@ L...#...-.
 |.........
 ..||..-.-.
 ..........''', [
+        ('reconstruction_pic', '''\
+F7F-.....7
+|||F..|L..
+..||FJL-..
+...LJF-..J
+L..7#L..-7
+F..JF-.F7|
+|F7#L..|||
+|||F...JLJ
+||||..---7
+LJLJL----J'''),
         ('p1', 1853455),
         ('repair_pic', '''\
 F7F-7F7F-7
@@ -57,21 +68,18 @@ LJLJL----J'''),
 ]
 
 from collections.abc import Callable, Generator, Iterable
-
 from solutions.python.lib.grid2 import (
     EAST, Grid, NESW, NORTH, Point, SOUTH, Vec, WEST
 )
-
 from solutions.python.lib.graph import dfs, bfs
 from solutions.python.lib.unionfind import UnionFind
 
-# # = obstruction
-# . = damaged trace
-# | = vertical trace
-# - = horizontal trace
-# F = 
+def parse(ip: str) -> Grid:
+    return Grid.parse(ip)
 
-TRACE_DIR_MAP = {
+TRACES = '|-F7LJ'
+
+TRACE_DIRS = {
     '|': frozenset({NORTH, SOUTH}),
     '-': frozenset({EAST, WEST}),
     'F': frozenset({SOUTH, EAST}),
@@ -80,50 +88,93 @@ TRACE_DIR_MAP = {
     'J': frozenset({NORTH, WEST}),
 }
 
-TRACE_DIR_MAP_REV = {dirs: trace for trace, dirs in TRACE_DIR_MAP.items()}
+TRACE_TIMES = {
+    '|': 2,
+    '-': 3,
+    'F': 5,
+    '7': 7,
+    'L': 11,
+    'J': 13,
+}
 
-def trace_directions(trace: str) -> frozenset[Vec]:
-    return TRACE_DIR_MAP[trace]
+DIRS_FROM_TRACE = {dirs: trace for trace, dirs in TRACE_DIRS.items()}
 
-def trace_from_directions(directions: Iterable[Vec]) -> str:
-    return TRACE_DIR_MAP_REV[frozenset(directions)]
+def trace_dirs(trace: str) -> frozenset[Vec]:
+    return TRACE_DIRS[trace]
 
-def parse(ip: str) -> Grid:
-    return Grid.parse(ip)
+def trace_time(trace: str) -> int:
+    return TRACE_TIMES[trace]
 
-def reconstruct(grid: Grid) -> None:
-    # all traces connect in exactly two directions
+def trace_from_dirs(dirs: Iterable[Vec]) -> str:
+    return DIRS_FROM_TRACE[frozenset(dirs)]
+
+def position_factor(p: Point) -> int:
+    return 1 + p.y + 1000 * p.x
+
+def printing_time(grid: Grid) -> int:
+    total = 0
+
+    for p in grid.rect():
+        tile = grid[p]
+
+        if tile not in '#.':
+            total += trace_time(tile) * position_factor(p)
+
+    return total
+
+def get_connection_status(grid: Grid, pos: Point, dir_: Vec) -> int:
+    dst = pos + dir_
+
+    if dst not in grid.rect():
+        return 0
+
+    tile = grid[dst]
+
+    if tile == '#':
+        return 0
+
+    if tile != '.':
+        if -dir_ in trace_dirs(tile):
+            return 2
+        else:
+            return 0
+
+    return 1
+
+def is_connectible(grid: Grid, pos: Point, dir_: Vec) -> bool:
+    return get_connection_status(grid, pos, dir_) != 0
+
+def is_connected(grid: Grid, pos: Point, dir_: Vec) -> bool:
+    return get_connection_status(grid, pos, dir_) == 2
+
+def reconstruct(grid: Grid) -> set[Point]:
     damaged_traces = {p for p in grid.rect() if grid[p] == '.'}
 
     while True:
         traces_to_add: dict[Point, str] = {}
 
         for p in damaged_traces:
-            directions = {Vec(0, -1), Vec(1, 0), Vec(0, 1), Vec(-1, 0)}
-            
-            available_directions = {
-                d for d in directions
-                if p + d in grid.rect() and grid[p + d] != '#'
-                and not (
-                    grid[p + d] != '.' 
-                    and -d not in trace_directions(grid[p + d])
-                )
-            }
+            connected_dirs: set[Vec] = set()
+            connectible_dirs: set[Vec] = set()
+
+            for d in NESW:
+                connection_status = get_connection_status(grid, p, d)
+
+                if connection_status == 2:
+                    connected_dirs.add(d)
+                    connectible_dirs.add(d)
+
+                if connection_status == 1:
+                    connectible_dirs.add(d)
 
             trace: str | None = None
 
-            if len(available_directions) == 2:
-                trace = trace_from_directions(available_directions)
-
-            directions_with_connectible_traces = {
-                d for d in available_directions if grid[p + d] != '.'
-                and -d in trace_directions(grid[p + d])
-            }
-
-            if len(directions_with_connectible_traces) == 2:
-                trace = trace_from_directions(
-                    directions_with_connectible_traces
-                )
+            if len(connected_dirs) >= 2:
+                trace = trace_from_dirs(connected_dirs)
+            elif len(connectible_dirs) == 2:
+                trace = trace_from_dirs(connectible_dirs)
+            else:
+                trace = None
 
             if trace is not None:
                 traces_to_add[p] = trace
@@ -135,81 +186,81 @@ def reconstruct(grid: Grid) -> None:
             grid[p] = trace
             damaged_traces.remove(p)
 
+    return damaged_traces
+
 def reconstruction_pic(ip: str) -> str:
     grid = parse(ip)
     reconstruct(grid)
     return grid.picture()
-
-PRINTING_TIMES = {
-    '|': 2,
-    '-': 3,
-    'F': 5,
-    '7': 7,
-    'L': 11,
-    'J': 13,
-}
-
-def position_factor(p: Point) -> int:
-    return 1 + p.y + 1000 * p.x
-
-def printing_time(grid: Grid) -> int:
-    total = 0
-
-    for p in grid.rect():
-        if grid[p] not in '#.':
-            total += PRINTING_TIMES[grid[p]] * position_factor(p)
-
-    return total
 
 def p1(ip: str) -> int:
     grid = parse(ip)
     reconstruct(grid)
     return printing_time(grid)
 
-def possible_traces(
-    grid: Grid, p: Point, cb: Callable[[Point], str] | None=None
-) -> Generator[str]:
+# def possible_traces(
+#     grid: Grid, p: Point, cb: Callable[[Point], str] | None=None
+# ) -> Generator[str]:
 
-    if cb is None:
-        cb = lambda p: grid[p]
+#     if cb is None:
+#         cb = lambda p: grid[p]
 
-    assert cb(p) == '.'
+#     assert cb(p) == '.'
     
-    available_directions = {
-        d for d in NESW if p + d in grid.rect() and cb(p + d) != '#' and not (
-            cb(p + d) != '.' 
-            and -d not in trace_directions(cb(p + d))
-        )
-    }
+#     available_directions = {
+#         d for d in NESW if p + d in grid.rect() and cb(p + d) != '#' and not (
+#             cb(p + d) != '.' 
+#             and -d not in trace_dirs(cb(p + d))
+#         )
+#     }
 
-    forced_directions = {
-        d for d in available_directions
-        if cb(p + d) != '.' and -d in trace_directions(cb(p + d)) 
-    }
+#     forced_directions = {
+#         d for d in available_directions
+#         if cb(p + d) != '.' and -d in trace_dirs(cb(p + d)) 
+#     }
 
-    if len(forced_directions) >= 3:
-        return
-        #assert False
+#     if len(forced_directions) >= 3:
+#         return
+#         #assert False
 
-    if len(forced_directions) == 2:
-        yield trace_from_directions(forced_directions)
-        return
+#     if len(forced_directions) == 2:
+#         yield trace_from_dirs(forced_directions)
+#         return
 
-    if len(forced_directions) == 1:
-        d1 = forced_directions.pop()
-        available_directions.remove(d1)
+#     if len(forced_directions) == 1:
+#         d1 = forced_directions.pop()
+#         available_directions.remove(d1)
 
-        for d2 in available_directions:
-            yield trace_from_directions({d1, d2})
+#         for d2 in available_directions:
+#             yield trace_from_dirs({d1, d2})
 
-        return
+#         return
 
-    for d1 in available_directions:
-        for d2 in available_directions:
-            if d1 != d2:
-                yield trace_from_directions({d1, d2})
+#     for d1 in available_directions:
+#         for d2 in available_directions:
+#             if d1 != d2:
+#                 yield trace_from_dirs({d1, d2})
 
-def repair(grid: Grid) -> None:
+def possible_traces(grid: Grid, pos: Point) -> Generator[str]:
+    assert grid[pos] == '.'
+
+    for trace in TRACES:
+        if all(is_connectible(grid, pos, d) for d in trace_dirs(trace)):
+            yield trace
+
+def repair(grid: Grid, damaged_traces: set[Point]) -> None:
+    # given a grid and a point representing a damaged trace, we should be able 
+    # to compute the viable traces that could be added at that point
+    #
+    # once we've decided on a trace, we can sub it in to the grid, then use
+    # reconstruct() to fill in the grid further
+    # so we have a tree of branching choices, where the result of each choice
+    #   is a grid
+    #     probably want to make reconstruct not in-place...
+
+    # 
+
+
     # put a little guy on a random place on the grid which is a non-damaged
     #   trace
     # if he's on a non-damaged trace, he can go either way the trace allows
@@ -217,7 +268,10 @@ def repair(grid: Grid) -> None:
     # if he's on a damaged trace, he can put a trace down, though it has to
     # connect to any surrounding traces, and then go either way the trace
     # allows
-    # once the man can't move anywhere, we check if he's in the
+    # once the man can't move anywhere, we check if 
+    # (a) he's adjacent to his original place
+    # (b) the only thing preventing him from moving back to his original place
+    #     is the visited check
     # we'll search over all possible sequences of actions the man can take,
     # a
 
@@ -291,12 +345,14 @@ def repair(grid: Grid) -> None:
                 break
 
 def repair_pic(ip: str) -> str:
+    return 0
     grid = parse(ip)
     reconstruct(grid)
     repair(grid)
     return grid.picture()
 
 def p2(ip: str) -> int:
+    return 0
     grid = parse(ip)
     reconstruct(grid)
     repair(grid)
