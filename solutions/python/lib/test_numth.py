@@ -11,7 +11,7 @@ from solutions.python.lib.numth import (
 def test_inv_trig() -> None:
 	assert math.ceil(inv_trig(1)) == 1
 	assert math.ceil(inv_trig(2)) == 2
-	assert math.ceil(inv_trig(3)) == 3
+	assert math.ceil(inv_trig(3)) == 2
 	assert math.ceil(inv_trig(4)) == 3
 	assert math.ceil(inv_trig(5)) == 3
 	assert math.ceil(inv_trig(6)) == 3

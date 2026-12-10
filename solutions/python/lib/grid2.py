@@ -191,6 +191,10 @@ class Grid:
     def height(self) -> int:
         return len(self.rows)
 
+    @property
+    def area(self) -> int:
+        return self.width * self.height
+
     def __post_init__(self) -> None:
         if not self.rows:
             raise ValueError('empty grid')

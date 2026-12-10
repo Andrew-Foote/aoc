@@ -77,6 +77,30 @@ from solutions.python.lib.grid2 import (
 from solutions.python.lib.graph import dfs, bfs
 from solutions.python.lib.unionfind import UnionFind
 
+@dataclass
+class LayeredGrid:
+    base: Grid
+    layers: ChainMap[Point, str]
+
+    def __getitem__(self, p: Point) -> str:
+        return self.layers.get(p, self.base[p])
+
+    def new_child(self, m: dict[Point, str]) -> Self:
+        return self.__class__(self.base, self.layers.new_child(m))
+
+    def rect(self) -> Rect:
+        return self.base.rect()
+
+    def picture(self) -> str:
+        return self.base.rect().picture(lambda p: self[p])
+    
+    @property
+    def area(self) -> int:
+        return self.base.area
+
+def parse(ip: str) -> LayeredGrid:
+    return LayeredGrid(Grid.parse(ip), ChainMap())
+
 TRACES = '|-F7LJ'
 
 TRACE_DIRS = {
@@ -102,34 +126,14 @@ DIRS_FROM_TRACE = {dirs: trace for trace, dirs in TRACE_DIRS.items()}
 def trace_dirs(trace: str) -> frozenset[Vec]:
     return TRACE_DIRS[trace]
 
-def trace_time(trace: str) -> int:
-    return TRACE_TIMES[trace]
-
 def trace_from_dirs(dirs: Iterable[Vec]) -> str:
     return DIRS_FROM_TRACE[frozenset(dirs)]
 
+def trace_time(trace: str) -> int:
+    return TRACE_TIMES[trace]
+
 def position_factor(p: Point) -> int:
     return 1 + p.y + 1000 * p.x
-
-@dataclass
-class LayeredGrid:
-    base: Grid
-    layers: ChainMap[Point, str]
-
-    def __getitem__(self, p: Point) -> str:
-        return self.layers.get(p, self.base[p])
-
-    def rect(self) -> Rect:
-        return self.base.rect()
-
-    def picture(self) -> str:
-        return self.base.rect().picture(lambda p: self[p])
-
-    def new_child(self, m: dict[Point, str]) -> Self:
-        return self.__class__(self.base, self.layers.new_child(m))
-
-def parse(ip: str) -> LayeredGrid:
-    return LayeredGrid(Grid.parse(ip), ChainMap())
 
 def printing_time(grid: LayeredGrid) -> int:
     total = 0
@@ -142,30 +146,78 @@ def printing_time(grid: LayeredGrid) -> int:
 
     return total
 
-def get_connection_status(grid: LayeredGrid, pos: Point, dir_: Vec) -> int:
-    dst = pos + dir_
+def tile_compatibility(t1: str, t2: str, d: Vec) -> int:
+    """Returns a compatibility score for the two given tiles, assuming the
+    second is adjacent to and in the given direction from the first. The score
+    is 0 if this would be an impossible state, 1 if it's a possible state but
+    the tiles can't be connected along this direction, 2 if it the tiles can be
+    connected but currently aren't, and 3 if the tiles are already connected."""
 
-    if dst not in grid.rect():
-        return 0
+    if t1 == '#':
+        if t2 not in '#.' and -d in trace_dirs(t2):
+            return 0
+        
+        return 1
+    
+    if t2 == '#':
+        if t1 not in '#.' and d in trace_dirs(t1):
+            return 0
+        
+        return 1
 
-    tile = grid[dst]
+    if t1 == '.':
+        if t2 != '.' and -d not in trace_dirs(t2):
+            return 1
 
-    if tile == '#':
-        return 0
+        return 2
 
-    if tile != '.':
-        if -dir_ in trace_dirs(tile):
-            return 2
-        else:
+    if t2 == '.':
+        if t1 != '.' and d not in trace_dirs(t1):
+            return 1
+
+        return 2
+
+    if d in trace_dirs(t1) and -d in trace_dirs(t2):
+        return 3
+
+    if d not in trace_dirs(t1) and -d not in trace_dirs(t2):
+        return 1
+
+    return 0
+
+def pos_compatibility(grid: LayeredGrid, p: Point, q: Point) -> int:
+    d = q - p
+
+    if d not in NESW:
+        raise ValueError(f'points are not adjacent')
+
+    if p not in grid.rect():
+        t = grid[q]
+
+        if t not in '#.' and -d in trace_dirs(t):
             return 0
 
-    return 1
+        return 1
 
-def is_connectible(grid: LayeredGrid, pos: Point, dir_: Vec) -> bool:
-    return get_connection_status(grid, pos, dir_) != 0
+    if q not in grid.rect():
+        t = grid[p]
 
-def is_connected(grid: LayeredGrid, pos: Point, dir_: Vec) -> bool:
-    return get_connection_status(grid, pos, dir_) == 2
+        if t not in '#.' and d in trace_dirs(t):
+            return 0
+
+        return 1
+
+    return tile_compatibility(grid[p], grid[q], d)
+
+def possible_traces(grid: LayeredGrid, p: Point) -> Generator[str]:
+    assert grid[p] == '.', p
+
+    for trace in TRACES:
+        if all(
+            pos_compatibility(grid.new_child({p: trace}), p, p + d) > 0 
+            for d in NESW
+        ):
+            yield trace
 
 def reconstruct(
     grid: LayeredGrid, damaged: set[Point] | None=None
@@ -173,6 +225,8 @@ def reconstruct(
 
     if damaged is None:
         damaged = {p for p in grid.rect() if grid[p] == '.'}
+    else:
+        damaged = damaged.copy()
 
     replacements: dict[Point, str] = {}
     grid = grid.new_child(replacements)
@@ -181,30 +235,10 @@ def reconstruct(
         new_replacements: dict[Point, str] = {}
 
         for p in damaged:
-            connected_dirs: set[Vec] = set()
-            connectible_dirs: set[Vec] = set()
+            traces = list(possible_traces(grid, p))
 
-            for d in NESW:
-                connection_status = get_connection_status(grid, p, d)
-
-                if connection_status == 2:
-                    connected_dirs.add(d)
-                    connectible_dirs.add(d)
-
-                if connection_status == 1:
-                    connectible_dirs.add(d)
-
-            trace: str | None = None
-
-            if len(connected_dirs) >= 2:
-                trace = trace_from_dirs(connected_dirs)
-            elif len(connectible_dirs) == 2:
-                trace = trace_from_dirs(connectible_dirs)
-            else:
-                trace = None
-
-            if trace is not None:
-                new_replacements[p] = trace
+            if len(traces) == 1:
+                new_replacements[p] = traces[0]
 
         if not new_replacements:
             break
@@ -225,34 +259,79 @@ def p1(ip: str) -> int:
     grid, _ = reconstruct(grid)
     return printing_time(grid)
 
-def possible_traces(grid: LayeredGrid, pos: Point) -> Generator[str]:
-    assert grid[pos] == '.'
+def continue_path(grid: LayeredGrid, path: list[Point]) -> list[Point]:
+    assert len(path) >= 2
+    new_path = path.copy()
 
-    for trace in TRACES:
-        if all(is_connectible(grid, pos, d) for d in trace_dirs(trace)):
-            yield trace
+    while True:
+        endpoint = new_path[-1]
+    
+        adjacents = [
+            endpoint + dir_ for dir_ in NESW 
+            if pos_compatibility(grid, endpoint, endpoint + dir_) >= 2
+            and endpoint + dir_ not in new_path
+        ]
+
+        if len(adjacents) != 1:
+            break
+
+        new_path.append(adjacents[0])
+
+    return new_path
 
 def possible_repairs(
-    grid: LayeredGrid, damaged: set[Point]
-) -> Generator[tuple[LayeredGrid, set[Point]]]:
+    grid: LayeredGrid, damaged: set[Point], path: list[Point]
+) -> Generator[tuple[LayeredGrid, set[Point], list[Point]]]:
 
-    for p in damaged:
-        for trace in possible_traces(grid, p):
-            child_grid = grid.new_child({p: trace})
-            child_damaged = damaged - {p}
-            yield reconstruct(child_grid, child_damaged)
+    p = path[-1]
 
-def repair(grid: LayeredGrid) -> LayeredGrid:
-    grid, damaged = reconstruct(grid)
+    if grid[p] != '.':
+        # this means the path has closed the loop and we're done
+        return
 
-    for grid, damaged in dfs(
-        (grid, damaged), 
-        lambda args: possible_repairs(*args)
-    ):
-        if not damaged:
-            return grid
+    for trace in possible_traces(grid, p):
+        # ensure new trace is connected to the path
+        if path[-2] - p not in trace_dirs(trace):
+            continue
+
+        child_grid = grid.new_child({p: trace})
+        child_damaged = damaged - {p}
+        child_path = continue_path(child_grid, path)
+
+        # if len(child_path) == len(path):
+        #     print(f'path cannot be continued so wont work')
+        #     continue
+
+        child_grid, child_damaged = reconstruct(child_grid, child_damaged)
+        child_path = continue_path(child_grid, child_path)
+        yield child_grid, child_damaged, child_path
+
+def get_viable_start(grid: LayeredGrid) -> tuple[Point, Point]:
+    for p in grid.rect():
+        if grid[p] not in '#.':
+            for d in NESW:
+                q = p + d
+
+                if grid[q] not in '#.' and pos_compatibility(grid, p, q) == 3:
+                    return p, q
 
     assert False
+
+def repair(grid: LayeredGrid) -> LayeredGrid:
+    # The path needs to pass through every non-obstructed tile.
+    desired_length = sum(1 for p in grid.rect() if grid[p] != '#')
+    grid, damaged = reconstruct(grid)
+    path = list(get_viable_start(grid))
+    path = continue_path(grid, path)
+
+    for grid, damaged, path in dfs(
+        (grid, damaged, path), 
+        lambda args: possible_repairs(*args)
+    ):        
+        if not damaged and len(path) == desired_length:
+            return grid
+            
+    assert False, 'no viable repair found...'
 
 def repair_pic(ip: str) -> str:
     grid = parse(ip)
