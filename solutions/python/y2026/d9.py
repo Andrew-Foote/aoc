@@ -67,15 +67,15 @@ LJLJL----J'''),
     ])
 ]
 
+from collections import ChainMap
 from collections.abc import Callable, Generator, Iterable
+from dataclasses import dataclass
+from typing import Self
 from solutions.python.lib.grid2 import (
-    EAST, Grid, NESW, NORTH, Point, SOUTH, Vec, WEST
+    EAST, Grid, NESW, NORTH, Point, Rect, SOUTH, Vec, WEST
 )
 from solutions.python.lib.graph import dfs, bfs
 from solutions.python.lib.unionfind import UnionFind
-
-def parse(ip: str) -> Grid:
-    return Grid.parse(ip)
 
 TRACES = '|-F7LJ'
 
@@ -111,7 +111,27 @@ def trace_from_dirs(dirs: Iterable[Vec]) -> str:
 def position_factor(p: Point) -> int:
     return 1 + p.y + 1000 * p.x
 
-def printing_time(grid: Grid) -> int:
+@dataclass
+class LayeredGrid:
+    base: Grid
+    layers: ChainMap[Point, str]
+
+    def __getitem__(self, p: Point) -> str:
+        return self.layers.get(p, self.base[p])
+
+    def rect(self) -> Rect:
+        return self.base.rect()
+
+    def picture(self) -> str:
+        return self.base.rect().picture(lambda p: self[p])
+
+    def new_child(self, m: dict[Point, str]) -> Self:
+        return self.__class__(self.base, self.layers.new_child(m))
+
+def parse(ip: str) -> LayeredGrid:
+    return LayeredGrid(Grid.parse(ip), ChainMap())
+
+def printing_time(grid: LayeredGrid) -> int:
     total = 0
 
     for p in grid.rect():
@@ -122,7 +142,7 @@ def printing_time(grid: Grid) -> int:
 
     return total
 
-def get_connection_status(grid: Grid, pos: Point, dir_: Vec) -> int:
+def get_connection_status(grid: LayeredGrid, pos: Point, dir_: Vec) -> int:
     dst = pos + dir_
 
     if dst not in grid.rect():
@@ -141,19 +161,26 @@ def get_connection_status(grid: Grid, pos: Point, dir_: Vec) -> int:
 
     return 1
 
-def is_connectible(grid: Grid, pos: Point, dir_: Vec) -> bool:
+def is_connectible(grid: LayeredGrid, pos: Point, dir_: Vec) -> bool:
     return get_connection_status(grid, pos, dir_) != 0
 
-def is_connected(grid: Grid, pos: Point, dir_: Vec) -> bool:
+def is_connected(grid: LayeredGrid, pos: Point, dir_: Vec) -> bool:
     return get_connection_status(grid, pos, dir_) == 2
 
-def reconstruct(grid: Grid) -> set[Point]:
-    damaged_traces = {p for p in grid.rect() if grid[p] == '.'}
+def reconstruct(
+    grid: LayeredGrid, damaged: set[Point] | None=None
+) -> tuple[LayeredGrid, set[Point]]:
+
+    if damaged is None:
+        damaged = {p for p in grid.rect() if grid[p] == '.'}
+
+    replacements: dict[Point, str] = {}
+    grid = grid.new_child(replacements)
 
     while True:
-        traces_to_add: dict[Point, str] = {}
+        new_replacements: dict[Point, str] = {}
 
-        for p in damaged_traces:
+        for p in damaged:
             connected_dirs: set[Vec] = set()
             connectible_dirs: set[Vec] = set()
 
@@ -177,183 +204,62 @@ def reconstruct(grid: Grid) -> set[Point]:
                 trace = None
 
             if trace is not None:
-                traces_to_add[p] = trace
+                new_replacements[p] = trace
 
-        if not traces_to_add:
+        if not new_replacements:
             break
 
-        for p, trace in traces_to_add.items():
-            grid[p] = trace
-            damaged_traces.remove(p)
+        for p, trace in new_replacements.items():
+            damaged.remove(p)
+            replacements[p] = trace
 
-    return damaged_traces
+    return grid, damaged
 
 def reconstruction_pic(ip: str) -> str:
     grid = parse(ip)
-    reconstruct(grid)
+    grid, _ = reconstruct(grid)
     return grid.picture()
 
 def p1(ip: str) -> int:
     grid = parse(ip)
-    reconstruct(grid)
+    grid, _ = reconstruct(grid)
     return printing_time(grid)
 
-# def possible_traces(
-#     grid: Grid, p: Point, cb: Callable[[Point], str] | None=None
-# ) -> Generator[str]:
-
-#     if cb is None:
-#         cb = lambda p: grid[p]
-
-#     assert cb(p) == '.'
-    
-#     available_directions = {
-#         d for d in NESW if p + d in grid.rect() and cb(p + d) != '#' and not (
-#             cb(p + d) != '.' 
-#             and -d not in trace_dirs(cb(p + d))
-#         )
-#     }
-
-#     forced_directions = {
-#         d for d in available_directions
-#         if cb(p + d) != '.' and -d in trace_dirs(cb(p + d)) 
-#     }
-
-#     if len(forced_directions) >= 3:
-#         return
-#         #assert False
-
-#     if len(forced_directions) == 2:
-#         yield trace_from_dirs(forced_directions)
-#         return
-
-#     if len(forced_directions) == 1:
-#         d1 = forced_directions.pop()
-#         available_directions.remove(d1)
-
-#         for d2 in available_directions:
-#             yield trace_from_dirs({d1, d2})
-
-#         return
-
-#     for d1 in available_directions:
-#         for d2 in available_directions:
-#             if d1 != d2:
-#                 yield trace_from_dirs({d1, d2})
-
-def possible_traces(grid: Grid, pos: Point) -> Generator[str]:
+def possible_traces(grid: LayeredGrid, pos: Point) -> Generator[str]:
     assert grid[pos] == '.'
 
     for trace in TRACES:
         if all(is_connectible(grid, pos, d) for d in trace_dirs(trace)):
             yield trace
 
-def repair(grid: Grid, damaged_traces: set[Point]) -> None:
-    # given a grid and a point representing a damaged trace, we should be able 
-    # to compute the viable traces that could be added at that point
-    #
-    # once we've decided on a trace, we can sub it in to the grid, then use
-    # reconstruct() to fill in the grid further
-    # so we have a tree of branching choices, where the result of each choice
-    #   is a grid
-    #     probably want to make reconstruct not in-place...
+def possible_repairs(
+    grid: LayeredGrid, damaged: set[Point]
+) -> Generator[tuple[LayeredGrid, set[Point]]]:
 
-    # 
+    for p in damaged:
+        for trace in possible_traces(grid, p):
+            child_grid = grid.new_child({p: trace})
+            child_damaged = damaged - {p}
+            yield reconstruct(child_grid, child_damaged)
 
+def repair(grid: LayeredGrid) -> LayeredGrid:
+    grid, damaged = reconstruct(grid)
 
-    # put a little guy on a random place on the grid which is a non-damaged
-    #   trace
-    # if he's on a non-damaged trace, he can go either way the trace allows
-    # however he must never revisit the same place
-    # if he's on a damaged trace, he can put a trace down, though it has to
-    # connect to any surrounding traces, and then go either way the trace
-    # allows
-    # once the man can't move anywhere, we check if 
-    # (a) he's adjacent to his original place
-    # (b) the only thing preventing him from moving back to his original place
-    #     is the visited check
-    # we'll search over all possible sequences of actions the man can take,
-    # a
+    for grid, damaged in dfs(
+        (grid, damaged), 
+        lambda args: possible_repairs(*args)
+    ):
+        if not damaged:
+            return grid
 
-    # the state of the little man can be represented as a point plus
-
-
-    damaged_traces = {p for p in grid.rect() if grid[p] == '.'}
-    damaged_traces_uf = UnionFind(damaged_traces)
-
-    for p in damaged_traces:
-        for d in NESW:
-            if p + d in damaged_traces:
-                damaged_traces_uf.union(p, p + d)
-
-    groups = damaged_traces_uf.as_sets()
-    group_ids = list(groups.keys())
-    group_id_to_index = {id_: index for index, id_ in enumerate(group_ids)}
-
-    def draw(p: Point) -> str:
-        if p in damaged_traces:
-            group_id = damaged_traces_uf.find(p)
-            index = group_id_to_index[group_id]
-            return chr(174 + index)
-
-        return ' '
-
-    print('---\n' + grid.rect().picture(draw))
-
-    
-    # now that we have the regions, i think we can just iterate over all
-    # possibilities within each region
-    # this is just searching a tree where the nodes are sets of assignments of
-    # traces to points within the region
-
-    for group_id in group_ids:
-        group_index = group_id_to_index[group_id]
-        print(f'handling group {group_id} ({chr(174 + group_index)})')
-        group = groups[group_id]
-
-        def children(node: dict[Point, str]) -> Generator[dict[Point, str]]:
-            def cb(q: Point) -> str:
-                return node[q] if q in node else grid[q]
-
-            print(f'considering this grid:\n{grid.rect().picture(cb)}')
-            input()
-
-            ps = group - set(node.keys())
-            psts = [(p, list(possible_traces(grid, p, cb))) for p in ps]
-            psts.sort(key=lambda t: -len(t[1]))
-
-            for p, traces in psts:
-                for trace in traces:
-                    yield {**node, p: trace}
-
-            # for p in group - set(node.keys()):
-            #     for trace in possible_traces(grid, p, cb):
-            #         yield {**node, p: trace}
-
-        mlerk: dict[Point, str] = {}
-
-        for assignment in dfs(mlerk, children):
-            print(assignment)
-            if len(assignment) == len(group):
-                for q, trace in assignment:
-                    print(q)
-                    grid[q] = trace
-
-                    # ah, we need to prohibit closed loops
-                    # 
-
-                break
+    assert False
 
 def repair_pic(ip: str) -> str:
-    return 0
     grid = parse(ip)
-    reconstruct(grid)
-    repair(grid)
+    grid = repair(grid)
     return grid.picture()
 
 def p2(ip: str) -> int:
-    return 0
     grid = parse(ip)
-    reconstruct(grid)
-    repair(grid)
+    grid = repair(grid)
     return printing_time(grid)

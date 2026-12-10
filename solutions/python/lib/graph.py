@@ -8,7 +8,7 @@ class ChildGenerator[T](Protocol):
     """A graph encoded as a mapping from each node to an iterable which yields
     the node's children."""
 
-    def __call__(self: Self, node: T) -> Iterable[T]:
+    def __call__(self: Self, node: T) -> Generator[T]:
         """Yield the children of the given node in order."""
 
 def dfs[T](root: T, children: ChildGenerator[T]) -> Generator[T]:
