@@ -453,9 +453,9 @@ def chkpath(grid: LayeredGrid, path: Path, p: Point) -> bool:
 
         return True
 
-    # for side in ('right', 'top', 'bottom'):
-    #     if not check_side(side):
-    #         return False
+    for side in ('right', 'top', 'bottom'):
+        if not check_side(side):
+            return False
 
     def check_corner(corner):
         side1, side2 = corner.split('-')
