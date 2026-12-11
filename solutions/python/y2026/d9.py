@@ -341,7 +341,8 @@ def continue_path(grid: LayeredGrid, path: Path) -> Path:
     return path.extended_copy(continuation)
 
 def possible_repairs(
-    grid: LayeredGrid, damaged: set[Point], path: Path
+    grid: LayeredGrid, damaged: set[Point], path: Path,
+    damaged_groups: dict[Point, set[Point]]
 ) -> Generator[tuple[LayeredGrid, set[Point], Path]]:
 
     p = path[-1]
@@ -363,10 +364,12 @@ def possible_repairs(
         child_path = continue_path(child_grid, path)
         # if we only pass in the part of the grid we need, that should speed
         # this up massively
-        print('starting reconstruction...')
-        child_grid, child_damaged = reconstruct(child_grid, child_damaged)
-        print('finished reconstruction')
+        print(len(child_path), 'starting reconstruction...')
+        damaged_group = child_damaged & damaged_groups[p]
+        child_grid, child_damaged_group = reconstruct(child_grid, damaged_group)
+        child_damaged = child_damaged - (damaged_group - child_damaged_group)
         child_path = continue_path(child_grid, child_path)
+        print(len(child_path), 'finished reconstruction')
 
         if not chkpath(grid, path, p):
             continue
@@ -398,6 +401,14 @@ def chkpath(grid: LayeredGrid, path: Path, p: Point) -> bool:
         print('BAZUNGA!')
         return False
 
+    # hmm... if the path closes up, that could block off a lot of places
+    #
+    # |L-----7
+    # L7...F-J
+    #  |...L--7
+    #  L------J
+    # can we do something with that?
+
     return True
 
 def get_viable_start(grid: LayeredGrid) -> tuple[Point, Point]:
@@ -414,6 +425,16 @@ def get_viable_start(grid: LayeredGrid) -> tuple[Point, Point]:
 def repair(grid: LayeredGrid) -> LayeredGrid:    
     grid, damaged = reconstruct(grid)
     print('finished initial reconstruction')
+
+    damaged_uf = UnionFind(damaged)
+
+    for p in damaged:
+        for q in (p + d for d in NESW):
+            if q in damaged:
+                damaged_uf.union(p, q)
+
+    damaged_groups = damaged_uf.as_dict()
+
     path = Path(get_viable_start(grid))
     path = continue_path(grid, path)
 
@@ -422,12 +443,14 @@ def repair(grid: LayeredGrid) -> LayeredGrid:
     i = 0
 
     for grid, damaged, path in dfs(
-        (grid, damaged, path), lambda args: possible_repairs(*args)
+        (grid, damaged, path), lambda args: possible_repairs(
+            *args, damaged_groups
+        )
     ):
-        # if not damaged:
-        #     print(f'leaf node at index {i}')
-        #     print(grid.picture())
-        #     input()
+        if not damaged:
+            print(f'leaf node at index {i}')
+            print(grid.picture())
+            input()
         
         if not damaged and len(path) == desired_length:
             return grid

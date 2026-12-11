@@ -61,3 +61,7 @@ class UnionFind[T]:
             result[id_].add(elem)
 
         return result
+
+    def as_dict(self) -> dict[T, set[T]]:
+        sets = self.as_sets()
+        return {elem: sets[self.find(elem)] for elem in self.rank_dict.keys()}
