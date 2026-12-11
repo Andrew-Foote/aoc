@@ -32,7 +32,7 @@ test_inputs = [
 
 import math
 from collections.abc import Generator
-from solutions.python.lib.graph import dijkstra
+from solutions.python.lib.graph import dijkstra, gbfs
 from solutions.python.lib.grid2 import Grid, NESW, Point
 
 def parse(ip: str) -> list[Grid]:
@@ -87,11 +87,9 @@ def p1(ip: str) -> int:
     return math.prod(ins_count_for_region(region) for region in regions)
 
 def ins_count_for_region_p2(region: Grid) -> int:
-    robots = [p for p in region.rect() if region[p] == '@']
+    robots = tuple(p for p in region.rect() if region[p] == '@')
 
-    def weighted_children(ps: tuple[Point, ...]) -> Generator[tuple[
-        tuple[Point, ...], int
-    ]]:
+    def children(ps: tuple[Point, ...]) -> Generator[tuple[Point, ...]]:
 
         for d in NESW:
             print(f'considering moving {ps} in dir {d}')
@@ -112,29 +110,29 @@ def ins_count_for_region_p2(region: Grid) -> int:
                 print('yeah we can move em')
                 if tuple(qs) in search.visited:
                     print('well except we already visited that point')
-                yield (tuple(qs), 1)
+                yield tuple(qs)
             else:
                 print(f'nope, none of them can move')
 
 
     # do we need to allow revisiting the same node?
-    search = dijkstra(robots, lambda n: weighted_children(n))
+    search = gbfs(robots, lambda n: children(n))
 
-    for node in search:
-        print(f'dijkstra emitted {node.node}')
-        print(region.rect().picture(lambda p: '@' if p in node.node else '.' if
+    for robots in search:
+        print(region.rect().picture(lambda p: '@' if p in robots else '.' if
          region[p] == '@' else region[p]))
         # input()
 
-        if all(region[robot] == 'S' for robot in node.node):
-            return node.cost
+        if all(region[robot] == 'S' for robot in robots):
+            print(robots)
+            return 0
 
-    input()
-    last_path = [n.node for n in search.path(node)]
-    print('LAST PATH')
+    # input()
+    # last_path = [n.node for n in search.path(node)]
+    # print('LAST PATH')
 
-    for robots in last_path:
-        print(region.rect().picture(lambda p: '@' if p in robots else '.' if region[p] == '@' else region[p]))
+    # for robots in last_path:
+    #     print(region.rect().picture(lambda p: '@' if p in robots else '.' if region[p] == '@' else region[p]))
 
     assert False
 
