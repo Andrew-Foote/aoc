@@ -69,7 +69,7 @@ LJLJL----J'''),
 
 import functools as ft
 
-from collections import ChainMap, deque
+from collections import ChainMap, defaultdict, deque
 from collections.abc import Callable, Generator, Iterable
 from dataclasses import dataclass
 from typing import Self
@@ -95,6 +95,15 @@ class LayeredGrid:
 
     def picture(self) -> str:
         return self.base.rect().picture(lambda p: self[p])
+
+    def picture_with_path(self, path: 'Path') -> str:
+        def draw(p: Point) -> str:
+            if p in path:
+                return f'\033[94m{self[p]}\033[0m'
+
+            return self[p]
+
+        return self.base.rect().picture(draw)
 
     @property
     def width(self) -> int:
@@ -228,6 +237,21 @@ def possible_traces(grid: LayeredGrid, p: Point) -> Generator[str]:
             pos_compatibility(grid.new_child({p: trace}), p, p + d) > 0 
             for d in NESW
         ):
+            if (
+                trace == 'F' and grid[p + EAST] == '7'
+                and grid[p + SOUTH] == 'L' and grid[p + SOUTH + EAST] == 'J'
+            ) or (
+                trace == '7' and grid[p + WEST] == 'F'
+                and grid[p + SOUTH] == 'J' and grid[p + SOUTH + WEST] == 'L'
+            ) or (
+                trace == 'L' and grid[p + EAST] == 'J'
+                and grid[p + NORTH] == 'F' and grid[p + NORTH + EAST] == '7'
+            ) or (
+                trace == 'J' and grid[p + WEST] == 'L'
+                and grid[p + NORTH] == '7' and grid[p + NORTH + WEST] == 'F'
+            ):
+                continue
+            
             yield trace
 
 def reconstruct(
@@ -320,6 +344,9 @@ def continue_path(grid: LayeredGrid, path: Path) -> Path:
     while True:
         p = continuation[-1]
 
+        if grid[p] == '.':
+            break
+
         qs: list[Point] = []
 
         for d in NESW:
@@ -348,15 +375,10 @@ def possible_repairs(
     p = path[-1]
 
     if grid[p] != '.':
+        # print(f'loop closed at {p}')
+        # print(grid.picture_with_path(path))
         # this means the path has closed the loop and we're done
         return
-
-    # If the path is continuous and covers all non-obstructed tiles, then we
-    # can't get from one side of the grid to another without visiting the
-    # adjacent corner tile(s). We can use this to prune the tree.
-
-    # no need to worry about top left corner as we always start there
-
     
     for trace in possible_traces(grid, p):
         child_grid = grid.new_child({p: trace})
@@ -364,19 +386,102 @@ def possible_repairs(
         child_path = continue_path(child_grid, path)
         # if we only pass in the part of the grid we need, that should speed
         # this up massively
-        print(len(child_path), 'starting reconstruction...')
+        # print(len(child_path), 'starting reconstruction...')
         damaged_group = child_damaged & damaged_groups[p]
         child_grid, child_damaged_group = reconstruct(child_grid, damaged_group)
         child_damaged = child_damaged - (damaged_group - child_damaged_group)
         child_path = continue_path(child_grid, child_path)
-        print(len(child_path), 'finished reconstruction')
+        # print(len(child_path), 'finished reconstruction')
 
         if not chkpath(grid, path, p):
+            # print(grid.picture_with_path(path))
             continue
         
         yield child_grid, child_damaged, child_path
 
 def chkpath(grid: LayeredGrid, path: Path, p: Point) -> bool:
+
+    # We can't hit the same side twice without having already hit all the 
+    # non-obstructed tiles in between, I think?
+
+    side_data = {
+        'left': (0, None), 'right': (grid.width - 1, None),
+        'top': (None, 0), 'bottom': (None, grid.height - 1)
+    }
+
+    def is_on_side(q: Point, side: str) -> bool:
+        req_x, req_y = side_data[side]
+
+        if req_x is None:
+            return q[0] == req_x
+
+        if req_y is None:
+            return q[1] == req_y
+
+        assert False
+
+    side_points: defaultdict[str, set[int]] = defaultdict(set)
+
+    for q in path.visited:
+        for side_name, (req_x, req_y) in side_data.items():
+            if req_x is None and q.y == req_y:
+                side_points[side_name].add(q.x)
+            elif req_y is None and q.x == req_x:
+                side_points[side_name].add(q.y)
+
+    def check_side(side):
+        if is_on_side(p, side) or True:
+            req_x, req_y = side_data[side]
+            ssp = sorted(side_points[side])
+
+            if not ssp:
+                return True
+
+            mp = min(ssp)
+            np = max(ssp)
+
+            if req_x is None:
+                for r in range(mp + 1, np):
+                    if r not in ssp and grid[Point(r, req_y)] != '#':
+                        print(f'HIT {side.upper()} SIDE TWICE')
+                        return False
+            elif req_y is None:
+                for r in range(mp + 1, np):
+                    if r not in ssp and grid[Point(req_x, r)] != '#':
+                        print(f'HIT {side.upper()} SIDE TWICE')
+                        return False
+
+        return True
+
+    # for side in ('right', 'top', 'bottom'):
+    #     if not check_side(side):
+    #         return False
+
+    def check_corner(corner):
+        side1, side2 = corner.split('-')
+        _, req_y = side_data[side1]
+        req_x, _ = side_data[side2]
+        corner_point = Point(req_x, req_y)
+
+        if corner_point not in path:
+            if len(side_points[side1]) > 1 and len(side_points[side2]) > 1:
+                print(f'HIT {side1} AND {side2} WITHOUT CORNER')
+                return False
+
+        return True
+
+    for corner in ('top-right', 'bottom-right'):
+        if not check_corner(corner):
+            return False
+
+    return True
+
+    # If the path is continuous and covers all non-obstructed tiles, then we
+    # can't get from one side of the grid to another without visiting the
+    # adjacent corner tile(s). We can use this to prune the tree.
+
+    # no need to worry about top left corner as we always start there
+
     if (
         Point(grid.width - 1, 0) not in path
         and p.x == grid.width - 1
@@ -447,10 +552,13 @@ def repair(grid: LayeredGrid) -> LayeredGrid:
             *args, damaged_groups
         )
     ):
-        if not damaged:
-            print(f'leaf node at index {i}')
-            print(grid.picture())
-            input()
+        if i % 100 == 0:
+            print(f'iteration {i}, pathlen {len(path)}:\n' + grid.picture_with_path(path) + '\n')
+        #     input()
+        
+        # if not damaged:
+        #     print(f'leaf node at index {i}')
+        #     print(grid.picture_with_path(path))
         
         if not damaged and len(path) == desired_length:
             return grid
@@ -458,6 +566,11 @@ def repair(grid: LayeredGrid) -> LayeredGrid:
         i += 1
 
     assert False, 'no viable repair found...'
+
+    # idea: in order for a full path to be possible, at every stage, each
+    # 'region' of . tiles must have at least two 'entry points' to the path.
+    # so if we can keep track of those entry points, we may be able to prune
+    # the tree by seeing when those entry points decrease to 1 or 0
 
 def repair_pic(ip: str) -> str:
     grid = parse(ip)

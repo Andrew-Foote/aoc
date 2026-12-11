@@ -55,6 +55,9 @@ class Point:
         yield self.x
         yield self.y
 
+    def __getitem__(self, i) -> int:
+        return tuple(self)[i]
+
     def __add__(self, other: Vec) -> 'Point':
         return Point(self.x + other.x, self.y + other.y)
 
