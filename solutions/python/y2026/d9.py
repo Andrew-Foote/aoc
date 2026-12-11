@@ -67,7 +67,9 @@ LJLJL----J'''),
     ])
 ]
 
-from collections import ChainMap
+import functools as ft
+
+from collections import ChainMap, deque
 from collections.abc import Callable, Generator, Iterable
 from dataclasses import dataclass
 from typing import Self
@@ -77,7 +79,7 @@ from solutions.python.lib.grid2 import (
 from solutions.python.lib.graph import dfs, bfs
 from solutions.python.lib.unionfind import UnionFind
 
-@dataclass
+@dataclass(eq=False)
 class LayeredGrid:
     base: Grid
     layers: ChainMap[Point, str]
@@ -93,6 +95,14 @@ class LayeredGrid:
 
     def picture(self) -> str:
         return self.base.rect().picture(lambda p: self[p])
+
+    @property
+    def width(self) -> int:
+        return self.base.width
+
+    @property
+    def height(self) -> int:
+        return self.base.height
     
     @property
     def area(self) -> int:
@@ -146,6 +156,7 @@ def printing_time(grid: LayeredGrid) -> int:
 
     return total
 
+@ft.cache
 def tile_compatibility(t1: str, t2: str, d: Vec) -> int:
     """Returns a compatibility score for the two given tiles, assuming the
     second is adjacent to and in the given direction from the first. The score
@@ -259,29 +270,79 @@ def p1(ip: str) -> int:
     grid, _ = reconstruct(grid)
     return printing_time(grid)
 
-def continue_path(grid: LayeredGrid, path: list[Point]) -> list[Point]:
+@dataclass
+class Path:
+    visited: ChainMap[Point, bool]
+    coda: deque[Point]
+
+    def __init__(self, ps: Iterable[Point]=()) -> None:
+        visited: dict[Point, bool] = {}
+        coda: deque[Point] = deque(maxlen=2)
+
+        for p in ps:
+            visited[p] = True
+            coda.append(p)
+
+        self.visited = ChainMap(visited)
+        self.coda = coda
+
+    def __len__(self) -> int:
+        return len(self.visited)
+
+    def __contains__(self, p: Point) -> bool:
+        return p in self.visited
+
+    def __getitem__(self, i: int) -> Point:
+        if i in (-1, -2):
+            return self.coda[i]
+
+        raise ValueError(
+            'Path objects only remember the order of the last two items'
+        )
+
+    def extended_copy(self, ps: Iterable[Point]) -> Self:
+        visited: dict[Point, bool] = {}
+        coda = self.coda.copy()
+
+        for p in ps:
+            visited[p] = True
+            coda.append(p)
+
+        result = self.__class__()
+        result.visited = self.visited.new_child(visited)
+        result.coda = coda
+        return result
+
+def continue_path(grid: LayeredGrid, path: Path) -> Path:
     assert len(path) >= 2
-    new_path = path.copy()
+    continuation: list[Point] = [path[-1]]
 
     while True:
-        endpoint = new_path[-1]
-    
-        adjacents = [
-            endpoint + dir_ for dir_ in NESW 
-            if pos_compatibility(grid, endpoint, endpoint + dir_) >= 2
-            and endpoint + dir_ not in new_path
-        ]
+        p = continuation[-1]
 
-        if len(adjacents) != 1:
+        qs: list[Point] = []
+
+        for d in NESW:
+            q = p + d
+
+            if pos_compatibility(grid, p, q) < 2:
+                continue
+
+            if q in path or q in continuation:
+                continue
+
+            qs.append(q)
+
+        if len(qs) != 1:
             break
 
-        new_path.append(adjacents[0])
+        continuation.append(qs[0])
 
-    return new_path
+    return path.extended_copy(continuation)
 
 def possible_repairs(
-    grid: LayeredGrid, damaged: set[Point], path: list[Point]
-) -> Generator[tuple[LayeredGrid, set[Point], list[Point]]]:
+    grid: LayeredGrid, damaged: set[Point], path: Path
+) -> Generator[tuple[LayeredGrid, set[Point], Path]]:
 
     p = path[-1]
 
@@ -289,22 +350,55 @@ def possible_repairs(
         # this means the path has closed the loop and we're done
         return
 
-    for trace in possible_traces(grid, p):
-        # ensure new trace is connected to the path
-        if path[-2] - p not in trace_dirs(trace):
-            continue
+    # If the path is continuous and covers all non-obstructed tiles, then we
+    # can't get from one side of the grid to another without visiting the
+    # adjacent corner tile(s). We can use this to prune the tree.
 
+    # no need to worry about top left corner as we always start there
+
+    
+    for trace in possible_traces(grid, p):
         child_grid = grid.new_child({p: trace})
         child_damaged = damaged - {p}
         child_path = continue_path(child_grid, path)
-
-        # if len(child_path) == len(path):
-        #     print(f'path cannot be continued so wont work')
-        #     continue
-
+        # if we only pass in the part of the grid we need, that should speed
+        # this up massively
+        print('starting reconstruction...')
         child_grid, child_damaged = reconstruct(child_grid, child_damaged)
+        print('finished reconstruction')
         child_path = continue_path(child_grid, child_path)
+
+        if not chkpath(grid, path, p):
+            continue
+        
         yield child_grid, child_damaged, child_path
+
+def chkpath(grid: LayeredGrid, path: Path, p: Point) -> bool:
+    if (
+        Point(grid.width - 1, 0) not in path
+        and p.x == grid.width - 1
+        and any(q.y == 0 for q in path.visited)
+    ):
+        print('BAZINGA!')
+        return False
+
+    if (
+        Point(grid.width - 1, grid.height - 1) not in path
+        and p.y == grid.height - 1 
+        and any(q.x == grid.width - 1 for q in path.visited)
+    ):
+        print('BAZONGA!')
+        return False
+
+    if (
+        Point(0, grid.height - 1) not in path
+        and p.x == 0
+        and any(q.y == grid.height - 1 for q in path.visited)
+    ):
+        print('BAZUNGA!')
+        return False
+
+    return True
 
 def get_viable_start(grid: LayeredGrid) -> tuple[Point, Point]:
     for p in grid.rect():
@@ -317,20 +411,29 @@ def get_viable_start(grid: LayeredGrid) -> tuple[Point, Point]:
 
     assert False
 
-def repair(grid: LayeredGrid) -> LayeredGrid:
-    # The path needs to pass through every non-obstructed tile.
-    desired_length = sum(1 for p in grid.rect() if grid[p] != '#')
+def repair(grid: LayeredGrid) -> LayeredGrid:    
     grid, damaged = reconstruct(grid)
-    path = list(get_viable_start(grid))
+    print('finished initial reconstruction')
+    path = Path(get_viable_start(grid))
     path = continue_path(grid, path)
 
+    # The path needs to pass through every non-obstructed tile.
+    desired_length = sum(1 for p in grid.rect() if grid[p] != '#')
+    i = 0
+
     for grid, damaged, path in dfs(
-        (grid, damaged, path), 
-        lambda args: possible_repairs(*args)
-    ):        
+        (grid, damaged, path), lambda args: possible_repairs(*args)
+    ):
+        # if not damaged:
+        #     print(f'leaf node at index {i}')
+        #     print(grid.picture())
+        #     input()
+        
         if not damaged and len(path) == desired_length:
             return grid
-            
+
+        i += 1
+
     assert False, 'no viable repair found...'
 
 def repair_pic(ip: str) -> str:
