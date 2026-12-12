@@ -68,7 +68,7 @@ class Inf(Enum):
 
 type ExtInt = int | Inf
 
-@dataclass
+@dataclass(frozen=True)
 class Expr:
     """A polynomial of degree 1 whose leading coefficient is either 1 or -1."""
 
@@ -149,44 +149,21 @@ def intervals_from_partition(partition: list[int]) -> Generator[Interval]:
 
 @dataclass(frozen=True)
 class Instruction:
-    """An instruction corresponds to a endofunction f on ZZ equipped with a
-    partition U = ([a_i, b_i] : i in I) of ZZ into closed intervals, and a
-    sign s_i in {1, -1} and constant k_i in ZZ for each i in I, such that for
-    every i in I and every x in [a_i, b_i], we have f(x) = s_i x + k_i.
-    
-    Given a y in ZZ, how can we describe the preimage f^-1({y})?
-    This is the set of all x in ZZ such that f(x) = y
-    given an i in I, for x in [a_i, b_i], we have f(x) = s_i x + k_i, and so
-    s_i x + k_i = y holds iff x = (y - k_i)/s_i = s_i y - s_i k_i. Thus
-    s_i y - s_i k_i is the unique element of the preimage that lies in this
-    interval (though it's possible it lies outside it, in which case it won't
-    be in the preimage)
-     
-    test cases:
-
-    Instruction({Interval.full(): Expr.id()}).preimage(0) = {0}
-    Instruction({Interval.full(): Expr.id()}).preimage(1) = {1}
-    Instruction({Interval.full(): Expr(1, 2)}).preimage(0) = {-2}
-    Instruction({Interval.full(): Expr(-1, 2)}).preimage(0) = {2}
-    Instruction({
-        Interval(Inf.NEG, 0): Expr(1, 2), Interval(1, Inf.POS): Expr(-1, 2)
-    }).preimage(0) = {-2, 2}
-
-    x + 2 for x < 0 , -2 + 2 = 0    -1 + 2 = 1
-    2 - x for x > 0 , 3 - 3 = 0     2 - 1 = 1
-    """
-
     pieces: dict[Interval, Expr]
 
     def __post_init__(self) -> None:
-        ivs = sorted(self.pieces)
-        p: int | Inf = Inf.NEG
+        print(len(self.pieces), len(set(self.pieces.values())))
 
-        for iv in ivs:
-            assert iv.lb == p, (self, ivs, iv, iv.lb, p)
-            p = iv.ub + 1
 
-        assert p == Inf.POS
+
+        # ivs = sorted(self.pieces)
+        # p: int | Inf = Inf.NEG
+
+        # for iv in ivs:
+        #     assert iv.lb == p, (self, ivs, iv, iv.lb, p)
+        #     p = iv.ub + 1
+
+        # assert p == Inf.POS
 
     @classmethod
     def id(cls) -> Self:
@@ -207,6 +184,9 @@ class Instruction:
 
             if x in interval:
                 yield x
+
+    def preimage_size(self, y: int) -> int:
+        return sum(1 for interval, expr in self.pieces.items() if expr.inverse()(y) in interval)
 
     # def inverse(self) -> Self:
     #     pieces: dict[Interval, Expr] = {}
@@ -258,7 +238,8 @@ def compose_2_instructions(ins1: Instruction, ins2: Instruction) -> Instruction:
 def compose_instructions(*instructions: Instruction) -> Instruction:
     result = Instruction.id()
 
-    for ins in instructions:
+    for i, ins in enumerate(instructions):
+        print(f'ins {i}')
         result = compose_2_instructions(ins, result)
 
     return result
@@ -304,16 +285,11 @@ def parse_instructions(ip: str) -> Generator[Instruction]:
                 assert False
 
 def parse(ip: str) -> Instruction:
-    return compose_instructions(*parse_instructions(ip))
+    inses = list(parse_instructions(ip))
+    print('got inses')
+    return compose_instructions(*inses)
 
 def p1(ip: str) -> int:
-    # v = 2026
-
-    # for ins in parse_instructions(ip):
-    #     print(ins, v)
-    #     v = ins(v)
-
-    # return v
     return parse(ip)(2026)
 
 def inputs_csv(ip: str) -> str:
@@ -321,7 +297,5 @@ def inputs_csv(ip: str) -> str:
 
 def p2(ip: str) -> int:
     ins = parse(ip)
-    print(ins.pieces)
-    print(ins(415))
-
+    print('got ins')
     return sum(1 for _ in parse(ip).preimage(2026))
