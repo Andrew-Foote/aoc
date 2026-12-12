@@ -2,8 +2,8 @@ from collections.abc import Callable
 import itertools as it
 import functools as ft
 import operator
-from typing import Iterable, Iterator
-
+from typing import Iterable, Iterator, Protocol
+	
 def common_value(first, *rest):
     assert all(i == first for i in rest)
     return first
