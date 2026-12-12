@@ -3,7 +3,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from solutions.python.y2026.d11 import (
-    compose_exprs, Expr, Inf, Instruction, Interval, intervals_from_partition
+    compose_exprs, compose_instructions, Expr, Inf, Instruction, Interval,
+    intervals_from_partition
 )
 
 def test_inf() -> None:
@@ -73,6 +74,8 @@ def test_interval_intersection(i1: Interval, i2: Interval, x: int) -> None:
 def test_intervals_from_partition_2(partition: list[int]) -> None:
     intervals = list(intervals_from_partition(partition))
     assert intervals
+    assert intervals[0].lb == Inf.NEG
+    assert intervals[-1].ub == Inf.POS
 
 @st.composite
 def st_instructions(draw):
@@ -81,6 +84,17 @@ def st_instructions(draw):
     n = len(intervals)
     exprs = draw(st.lists(st_exprs, min_size=n, max_size=n))
     return Instruction(dict(zip(intervals, exprs)))
+
+#@example([0, 0, 0, 1])
+@given(st_instructions(), st_instructions())
+def test_instruction_composition_is_total(
+    ins1: Instruction, ins2: Instruction
+) -> None:
+
+    comp = compose_instructions(ins1, ins2)
+    intervals = sorted(comp.pieces)
+    assert intervals[0].lb == Inf.NEG
+    assert intervals[-1].ub == Inf.POS
 
 # f(f^-1({y})) = {y}
 # because f^-1({y}) is a subset of {x : f(x) = y}

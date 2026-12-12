@@ -120,7 +120,7 @@ class Interval:
         return f'({self.lb}, {self.ub})'
 
     def __bool__(self) -> bool:
-        return self.lb < self.ub
+        return self.lb <= self.ub
 
     @classmethod
     def empty(cls) -> Self:
@@ -177,6 +177,16 @@ class Instruction:
     """
 
     pieces: dict[Interval, Expr]
+
+    def __post_init__(self) -> None:
+        ivs = sorted(self.pieces)
+        p: int | Inf = Inf.NEG
+
+        for iv in ivs:
+            assert iv.lb == p, (self, ivs, iv, iv.lb, p)
+            p = iv.ub + 1
+
+        assert p == Inf.POS
 
     @classmethod
     def id(cls) -> Self:
