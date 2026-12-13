@@ -88,6 +88,23 @@ class Expr:
         # which is equivalent to x = ay - ab since a is a sign
         return self.__class__(self.sign, -self.sign * self.const)
 
+    def image_of_range(self, i: 'Interval') -> 'Interval':
+        if isinstance(i.lb, Inf) or isinstance(i.ub, Inf):
+            raise ValueError('interval is unbounded')
+
+        # The function is increasing if the sign is 1, decreasing if the sign is
+        # -1.
+        match self.sign:
+            case 1:
+                return Interval(self(i.lb), self(i.ub))
+            case -1:
+                return Interval(self(i.ub), self(i.lb))
+            case _:
+                assert_never(self.sign)
+
+    def preimage_of_range(self, i: 'Interval') -> 'Interval':
+        return self.inverse().image_of_range(i)
+
     def __repr__(self) -> str:
         if self.sign == 1:
             if self.const == 0:
@@ -115,6 +132,9 @@ class Interval:
 
     lb: ExtInt
     ub: ExtInt
+
+    def size(self) -> int | Inf:
+        return self.ub + 1 - self.lb
 
     def __repr__(self) -> str:
         return f'({self.lb}, {self.ub})'
@@ -147,23 +167,33 @@ def intervals_from_partition(partition: list[int]) -> Generator[Interval]:
 
     yield Interval(lb, Inf.POS)
 
-@dataclass(frozen=True)
+def unify_intervals(*intervals: Interval) -> Generator[Interval]:
+    if not intervals:
+        raise ValueError('no intervals to unify')
+
+    fst_interval, *rst_intervals = sorted(intervals)
+    lb = fst_interval.lb
+    ub = fst_interval.ub
+
+    for interval in rst_intervals:
+        if interval.lb == ub + 1:
+            ub = interval.ub
+        elif interval.lb > ub + 1:
+            yield Interval(lb, ub)
+            lb = interval.lb
+            ub = interval.ub
+
+    yield Interval(lb, ub)
+        
+@dataclass
 class Instruction:
     pieces: dict[Interval, Expr]
 
-    def __post_init__(self) -> None:
-        print(len(self.pieces), len(set(self.pieces.values())))
-
-
-
-        # ivs = sorted(self.pieces)
-        # p: int | Inf = Inf.NEG
-
-        # for iv in ivs:
-        #     assert iv.lb == p, (self, ivs, iv, iv.lb, p)
-        #     p = iv.ub + 1
-
-        # assert p == Inf.POS
+    # def __post_init__(self) -> None:
+    #     self.pieces = dict([
+    #         (i, e) for i, e in self.pieces.items() 
+    #         if e.inverse()(2026) in i
+    #     ])
 
     @classmethod
     def id(cls) -> Self:
@@ -177,16 +207,19 @@ class Instruction:
         assert False, 'the pieces should cover the integers'
 
     def preimage(self, y: int) -> Generator[int]:
-        # 
-
         for interval, expr in self.pieces.items():
             x = expr.inverse()(y)
 
             if x in interval:
                 yield x
 
-    def preimage_size(self, y: int) -> int:
-        return sum(1 for interval, expr in self.pieces.items() if expr.inverse()(y) in interval)
+    def preimage_of_range(self, ys: Interval) -> Generator[Interval]:
+        for interval, expr in self.pieces.items():
+            xs = expr.preimage_of_range(ys)
+            xs &= interval
+
+            if xs:
+                yield xs
 
     # def inverse(self) -> Self:
     #     pieces: dict[Interval, Expr] = {}
@@ -231,15 +264,12 @@ def compose_2_instructions(ins1: Instruction, ins2: Instruction) -> Instruction:
             if interval:
                 pieces[interval] = compose_exprs(e1, e2)
 
-    # print(f'g o f = h\n  g={ins1}\n  f={ins2}\n  h={Instruction(pieces)}\n  output={Instruction(pieces)(2026)}')
-
     return Instruction(pieces)
 
 def compose_instructions(*instructions: Instruction) -> Instruction:
     result = Instruction.id()
 
     for i, ins in enumerate(instructions):
-        print(f'ins {i}')
         result = compose_2_instructions(ins, result)
 
     return result
@@ -247,7 +277,7 @@ def compose_instructions(*instructions: Instruction) -> Instruction:
 POS_PAT = re.compile(r'acc = acc \+ (-?\d+)(?: if acc ([<>]) (-?\d+))?')
 NEG_PAT = re.compile(r'acc = (-?\d+) - acc(?: if acc ([<>]) (-?\d+))?')
 
-def parse_instructions(ip: str) -> Generator[Instruction]:
+def parse(ip: str) -> Generator[Instruction]:
     for line in ip.splitlines():
         m = None
         sign: Literal[1, -1]
@@ -284,18 +314,66 @@ def parse_instructions(ip: str) -> Generator[Instruction]:
             case _:
                 assert False
 
-def parse(ip: str) -> Instruction:
-    inses = list(parse_instructions(ip))
-    print('got inses')
-    return compose_instructions(*inses)
-
 def p1(ip: str) -> int:
-    return parse(ip)(2026)
+    ins = compose_instructions(*parse(ip))
+    return ins(2026)
 
 def inputs_csv(ip: str) -> str:
-    return ', '.join(str(x) for x in sorted(parse(ip).preimage(2026)))
+    ins = compose_instructions(*parse(ip))
+    return ', '.join(str(x) for x in sorted(ins.preimage(2026)))
 
 def p2(ip: str) -> int:
-    ins = parse(ip)
-    print('got ins')
-    return sum(1 for _ in parse(ip).preimage(2026))
+    instructions = list(parse(ip))
+
+    sols = {Interval(2026, 2026)}
+
+    for i, ins in enumerate(reversed(instructions)):
+        sols = set().union(*map(ins.preimage_of_range, sols))
+        sols = set(unify_intervals(*sols))
+
+    return sum(sol.size() for sol in sols)
+
+        # ins = compose_instructions(*reversed(iset))
+        # print(len(ins.pieces))
+        # sols = set().union(*(ins.preimage(s) for s in sols))
+        # print(sorted(sols))
+        # print(len(sols), len(range(min(sols), max(sols) + 1)))
+        # input()
+
+    return 0
+
+    # we have 84 branches
+    # and 153 instructions
+    # 153 = 3 * 51 = 3^2 * 17
+    # let's divide the structions into 3 groups of 51
+
+
+    while True:
+        x = int(input('x = '))
+
+        for ins in instructions:
+            x = ins(x)
+
+        print(f'y = {x}')
+
+    # this doesn't work
+    # n = sum(1 for i in instructions if len(i.pieces) == 2)
+    # return 2 ** (n - 1)
+
+    sols = {2026}
+    nsols = 1
+
+    for ins in reversed(instructions):
+        print('::', len(sols), '::', len(ins.pieces), '::', ins)
+        input()
+        sols = set().union(*(ins.preimage(s) for s in sols))
+
+    return len(sols)
+
+
+
+    # observations from testing the behaviour:
+    # for many inputs, e.g. 0, 1, 100, 1000, 1,000,000,000 (but not 
+    # 10,000,000,000) the output is just 2202992554 + input
+    # therefore x = -2202990528 gives 2026
+    # x = 22029905229 seems to be a solution too
