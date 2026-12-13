@@ -189,12 +189,6 @@ def unify_intervals(*intervals: Interval) -> Generator[Interval]:
 class Instruction:
     pieces: dict[Interval, Expr]
 
-    # def __post_init__(self) -> None:
-    #     self.pieces = dict([
-    #         (i, e) for i, e in self.pieces.items() 
-    #         if e.inverse()(2026) in i
-    #     ])
-
     @classmethod
     def id(cls) -> Self:
         return cls({Interval.full(): Expr.id()})
@@ -205,6 +199,23 @@ class Instruction:
                 return expr(arg)
 
         assert False, 'the pieces should cover the integers'
+
+    def inverse(self) -> Self:
+        pieces: dict[Interval, Expr] = {}
+
+        for i, e in self.pieces.items():
+            match e.sign:
+                case 1:
+                    i1 = Interval(i.lb + e.const, i.ub + e.const)
+                case -1:
+                    i1 = Interval(e.const - i.ub, e.const - i.lb)
+                case s:
+                    assert_never(s)
+
+            if i1:
+                pieces[i1] = e.inverse()
+
+        return self.__class__(pieces)
 
     def preimage(self, y: int) -> Generator[int]:
         for interval, expr in self.pieces.items():
@@ -220,23 +231,6 @@ class Instruction:
 
             if xs:
                 yield xs
-
-    # def inverse(self) -> Self:
-    #     pieces: dict[Interval, Expr] = {}
-
-    #     for i, e in self.pieces.items():
-    #         match e.sign:
-    #             case 1:
-    #                 i1 = Interval(i.lb + e.const, i.ub + e.const)
-    #             case -1:
-    #                 i1 = Interval(e.const - i.ub, e.const - i.lb)
-    #             case s:
-    #                 assert_never(s)
-
-    #         if i1:
-    #             pieces[i1] = e.inverse()
-
-    #     return self.__class__(pieces)
 
 def compose_2_instructions(ins1: Instruction, ins2: Instruction) -> Instruction:
     pieces: dict[Interval, Expr] = {}
@@ -332,48 +326,3 @@ def p2(ip: str) -> int:
         sols = set(unify_intervals(*sols))
 
     return sum(sol.size() for sol in sols)
-
-        # ins = compose_instructions(*reversed(iset))
-        # print(len(ins.pieces))
-        # sols = set().union(*(ins.preimage(s) for s in sols))
-        # print(sorted(sols))
-        # print(len(sols), len(range(min(sols), max(sols) + 1)))
-        # input()
-
-    return 0
-
-    # we have 84 branches
-    # and 153 instructions
-    # 153 = 3 * 51 = 3^2 * 17
-    # let's divide the structions into 3 groups of 51
-
-
-    while True:
-        x = int(input('x = '))
-
-        for ins in instructions:
-            x = ins(x)
-
-        print(f'y = {x}')
-
-    # this doesn't work
-    # n = sum(1 for i in instructions if len(i.pieces) == 2)
-    # return 2 ** (n - 1)
-
-    sols = {2026}
-    nsols = 1
-
-    for ins in reversed(instructions):
-        print('::', len(sols), '::', len(ins.pieces), '::', ins)
-        input()
-        sols = set().union(*(ins.preimage(s) for s in sols))
-
-    return len(sols)
-
-
-
-    # observations from testing the behaviour:
-    # for many inputs, e.g. 0, 1, 100, 1000, 1,000,000,000 (but not 
-    # 10,000,000,000) the output is just 2202992554 + input
-    # therefore x = -2202990528 gives 2026
-    # x = 22029905229 seems to be a solution too
