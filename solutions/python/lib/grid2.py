@@ -182,6 +182,36 @@ class Rect:
             self.bl - Vec(0, 1)
         )
 
+    def top_side(self) -> Generator[Point]:
+        for x in range(self.width):
+            yield self.tl + x * EAST
+
+    def bottom_side(self) -> Generator[Point]:
+        for x in range(self.width):
+            yield self.bl + x * EAST
+
+    def left_side(self) -> Generator[Point]:
+        for y in range(self.height):
+            yield self.tl + y * SOUTH
+
+    def right_side(self) -> Generator[Point]:
+        for y in range(self.height):
+            yield self.tr + y * SOUTH
+
+    def inner_bottom_side(self) -> Generator[Point]:
+        for p in self.bottom_side():
+            yield p + NORTH
+
+    def inner_right_side(self) -> Generator[Point]:
+        for p in self.right_side():
+            yield p + WEST
+
+    def inner_boundary(self) -> Generator[Point]:
+        yield from self.top_side
+        yield from self.inner_right_side
+        yield from self.inner_bottom_side
+        yield from self.left_side
+
 @dataclass(frozen=True, slots=True, eq=False)
 class Grid:
     rows: list[list[str]]

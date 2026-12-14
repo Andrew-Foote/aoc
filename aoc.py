@@ -24,6 +24,12 @@ logging.basicConfig(
 class ConfigError(Exception):
     pass
 
+def has_part_2(year: int, day: int) -> bool:
+    if year <= 2024:
+        return day < 25
+    else:
+        return day < 12
+
 class AOC:
     firefox_profile_path: Path
     firefox_container_origin_attributes: str
@@ -476,6 +482,7 @@ if __name__ == '__main__':
     parser.add_argument('-d', '--day', type=int)
     parser.add_argument('-p', '--part', type=int)
     parser.add_argument('-s', '--sync-input', action='store_true')
+    parser.add_argument('-c', '--custom-input', type=str)
     args = parser.parse_args()
 
     method_name = args.method
@@ -513,7 +520,10 @@ if __name__ == '__main__':
         aoc.sync_input(year, day)
 
     if args.part is None:
-        if aoc.method_completed(method_name, year, day, 1):
+        if (
+            has_part_2(year, day) 
+            and aoc.method_completed(method_name, year, day, 1)
+        ):
             part = 2
         else:
             part = 1
@@ -564,7 +574,12 @@ if __name__ == '__main__':
     else:
         input('There are no tests to run! Maybe you should add some?')
 
-    answer = method.run_part(year, day, part, aoc.input(year, day))
+    if (custom_input_path := args.custom_input):
+        input_ = Path(custom_input_path).read_text()
+    else:
+        input_ = aoc.input(year, day)
+
+    answer = method.run_part(year, day, part, input_)
     print(f'Answer:\n{answer}')
 
     if (expected_answer := aoc.maybe_answer(year, day, part)) is None:

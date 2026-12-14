@@ -155,6 +155,7 @@ def reinterpret_for_p2(seeds: list[int]) -> list[range]:
 	for start, length in zip(seeds[::2], seeds[1::2]):
 		yield range(start, start + length)
 
+# note: this solution is very slow
 def p2(ip: str) -> int:
 	seeds, maps = parse(ip)
 	seeds = list(reinterpret_for_p2(seeds))

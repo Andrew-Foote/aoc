@@ -318,11 +318,17 @@ def inputs_csv(ip: str) -> str:
 
 def p2(ip: str) -> int:
     instructions = list(parse(ip))
-
     sols = {Interval(2026, 2026)}
 
-    for i, ins in enumerate(reversed(instructions)):
+    for ins in enumerate(reversed(instructions)):
         sols = set().union(*map(ins.preimage_of_range, sols))
         sols = set(unify_intervals(*sols))
 
-    return sum(sol.size() for sol in sols)
+    result = 0
+
+    for sol in sols:
+        size = sol.size()
+        assert isinstance(size, int)
+        result += size
+
+    return result
