@@ -309,8 +309,13 @@ def parse(ip: str) -> Generator[Instruction]:
                 assert False
 
 def p1(ip: str) -> int:
-    ins = compose_instructions(*parse(ip))
-    return ins(2026)
+    instructions = list(parse(ip))
+    result = 2026
+
+    for ins in instructions:
+        result = ins(result)
+
+    return result
 
 def inputs_csv(ip: str) -> str:
     ins = compose_instructions(*parse(ip))
@@ -320,7 +325,7 @@ def p2(ip: str) -> int:
     instructions = list(parse(ip))
     sols = {Interval(2026, 2026)}
 
-    for ins in enumerate(reversed(instructions)):
+    for ins in reversed(instructions):
         sols = set().union(*map(ins.preimage_of_range, sols))
         sols = set(unify_intervals(*sols))
 
