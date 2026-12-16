@@ -1,5 +1,5 @@
 # adapted from solution written in 2019
-from solutions.python.y2019.intcode import parse, run
+from solutions.python.y2019.intcode import parse, run, disassemble
 
 def test(program: list[int], noun: int, verb: int) -> int:
     program = program.copy()

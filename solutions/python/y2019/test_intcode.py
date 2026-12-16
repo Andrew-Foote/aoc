@@ -1,7 +1,7 @@
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from solutions.python.y2019.intcode import parse, run
+from solutions.python.y2019.intcode import parse, run, disassemble
 
 @pytest.mark.parametrize('in_,out', [
     ('1,9,10,3,2,3,11,0,99,30,40,50', '3500,9,10,70,2,3,11,0,99,30,40,50'),
@@ -15,6 +15,16 @@ def test_run(in_: str, out: str) -> None:
     program = parse(in_)
     run(program)
     assert ','.join(map(str, program)) == out
+
+def test_disassemble() -> None:
+    program = parse('1,9,10,3,2,3,11,0,99,30,40,50')
+    assert disassemble(program) == '''\
+[0-3] $3 := $9 + $10
+[4-7] $0 := $3 * $11
+[8] halt
+[9] .30
+[10] .40
+[11] .50'''
 
 @given(st.integers())
 def test_echo(ip: int) -> None:
