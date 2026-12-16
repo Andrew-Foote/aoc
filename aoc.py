@@ -30,6 +30,55 @@ def has_part_2(year: int, day: int) -> bool:
     else:
         return day < 12
 
+def has_puzzle(year: int, day: int) -> bool:
+    if year <= 2024:
+        return day <= 25
+    else:
+        return day <= 12
+
+@ft.cache
+def get_db():
+    db_path = Path('db.sqlite')
+    exists = db_path.exists()
+    conn = sqlite3.connect(db_path)
+
+    if not exists:
+        schema = Path('schema.sql').read_text()
+        conn.executescript(schema)
+
+    return conn
+
+def get_local_input(year: int, day: int) -> str | None:
+    # try to get it from the DB first
+    db = get_db()
+
+    row = db.execute(
+        'select "content" from "input" where "year" = ? and "day" = ?',
+        (year, day)
+    ).fetchone()
+
+    if row is not None:
+        return row[0]
+
+    # if not, try the filesystem --- maybe we manually downloaded it
+    dir_path = Path('input') / str(year)
+    dir_path.mkdir(parents=True, exist_ok=True)
+    input_path = dir_path / f'{day}.txt'
+
+    if input_path.exists():
+        with input_path.open('r', encoding='utf-8', newline='\n') as f:
+            content = f.read()
+
+            with db:
+                db.execute('''
+                    insert into "input" ("year", "day", "content")
+                    values (?, ?, ?)
+                ''', (year, day, content))
+
+        return content
+
+    return None
+
 class AOC:
     firefox_profile_path: Path
     firefox_container_origin_attributes: str
@@ -40,7 +89,7 @@ class AOC:
         if not settings_path.exists():
             raise ConfigError(
                 'No settings file found. Read settings.toml.example, make the appropriate '
-                f'adjustments to the settings and save a copy at {SETTINGS_PATH}.'
+                f'adjustments to the settings and save a copy at {settings_path}.'
             )
 
         with settings_path.open('rb') as f:
@@ -95,105 +144,9 @@ class AOC:
 
             return session_cookie_row[0]
 
-    @ft.cached_property
+    @property
     def db(self):
-        db_path = Path('db.sqlite')
-        exists = db_path.exists()
-        conn = sqlite3.connect(db_path)
-
-        if not exists:
-            conn.executescript('''
-                -- The input for the AoC {year} puzzle for day {day} was {content}.
-                create table "input" (
-                    "year" integer check ("year" >= 120),
-                    "day" integer check ("day" >= 1 and "day" <= 25),
-                    "content" text not null,
-                    primary key ("year", "day")
-                ) without rowid;
-
-                -- {number} is a possible part number for an AoC puzzle.
-                create table "part" ("number" integer primary key);
-                insert into "part" ("number") values (1), (2);
-
-                -- The answer for part {part} of the AoC {year} puzzle for day {day} was {content}.
-                create table "answer" (
-                    "year" integer,
-                    "day" integer,
-                    "part" integer,
-                    "content" text not null,
-                    primary key ("year", "day", "part"),
-                    foreign key ("year", "day") references "input" ("year", "day"),
-                    foreign key ("part") references "part" ("number")
-                ) without rowid;
-
-                -- At the time corresponding to the Unix timestamp {timestamp}, the user used this
-                -- script to submit an answer for part {part} of the AoC {year} puzzle for day
-                -- {day} to the AoC site, and the AoC site responded by saying that the answer was
-                -- incorrect.
-                create table "failed_submission" (
-                    "timestamp" integer,
-                    "year" integer not null,
-                    "day" integer not null,
-                    "part" integer not null,
-                    primary key ("timestamp"),
-                    foreign key ("year", "day") references "input" ("year", "day"),
-                    foreign key ("part") references "part" ("number")
-                ) without rowid;
-
-                -- {content} is an example input for the AoC {year} puzzle for day {year}, which
-                -- can be used for testing. It can be referred to by the name {name}.
-                create table "test_input" (
-                    "year" integer,
-                    "day" integer,
-                    "name" text,
-                    "index" integer not null,
-                    "content" text not null,
-                    primary key ("year", "day", "name"),
-                    unique ("year", "day", "index"),
-                    unique ("year", "day", "content"),
-                    foreign key ("year", "day") references "input" ("year", "day")
-                ) without rowid;
-
-                create table "test_facet" (
-                    "year" integer,
-                    "day" integer,
-                    "name" text,
-                    "index" integer not null,
-                    primary key ("year", "day", "name"),
-                    foreign key ("year", "day") references "input" ("year", "day")                    
-                ) without rowid;
-
-                -- {content} is the answer to a question that can be asked about the example input
-                -- identified by {year}, {day}, {input}. The question is identified by the string
-                -- {facet}.
-                create table "test_answer" (
-                    "year" integer,
-                    "day" integer,
-                    "input" text,
-                    "facet" text,
-                    "content" text not null,
-                    primary key ("year", "day", "input", "facet"),
-                    foreign key ("year", "day", "input")
-                        references "test_input" ("year", "day", "name") on delete cascade,
-                    foreign key ("year", "day", "facet")
-                        references "test_facet" ("year", "day", "name") on delete cascade
-                ) without rowid;
-
-                -- The user has used this script to test an answer to part {part} of the AoC {year}
-                -- puzzle for day {day} using method {method}, and the answer was found to be
-                -- correct.
-                create table "method_completed" (
-                    "method" text,
-                    "year" integer,
-                    "day" integer,
-                    "part" integer,
-                    primary key ("method", "year", "day", "part"),
-                    foreign key ("year", "day") references "input" ("year", "day"),
-                    foreign key ("part") references "part" ("number")
-                ) without rowid;
-            ''')
-
-        return conn
+        return get_db()
 
     @ft.cached_property
     def common_request_headers(self):
@@ -220,33 +173,11 @@ class AOC:
 
     @ft.cache
     def input(self, year: int, day: int) -> str:
-        # try to get it from the DB first
-        row = self.db.execute(
-            'select "content" from "input" where "year" = ? and "day" = ?',
-            (year, day)
-        ).fetchone()
+        content = get_local_input(year, day)
 
-        if row is not None:
-            return row[0]
-
-        # if not, try the filesystem --- maybe we manually downloaded it
-        dir_path = Path('input') / str(year)
-        dir_path.mkdir(parents=True, exist_ok=True)
-        input_path = dir_path / f'{day}.txt'
-
-        if input_path.exists():
-            with input_path.open('r', encoding='utf-8', newline='\n') as f:
-                content = f.read()
-
-                with self.db:
-                    self.db.execute('''
-                        insert into "input" ("year", "day", "content")
-                        values (?, ?, ?)
-                    ''', (year, day, content))
-
+        if content is not None:
             return content
 
-        # last resort: send a HTTP request to the website
         url = f'https://adventofcode.com/{year}/day/{day}/input'
         request = urllib.request.Request(url, headers=self.common_request_headers)
         logging.info('GET %s', url)
@@ -502,16 +433,20 @@ if __name__ == '__main__':
         year = args.year
 
     if args.day is None:
-        if year == today.year and today.month == 12 and today.day <= 25:
+        if year == today.year:
             day = today.day
         else:
-            print(
-                f'There is no puzzle today for Advent of Code {year}. Please specify the day using'
-                ' the -d option.'
-            )
+            print('Please specify the day using the -d option.')
             sys.exit()
     else:
         day = args.day
+
+    if not has_puzzle(year, day):
+        print(
+            f'There is no puzzle for Advent of Code {year} day {day}. Please '
+            'specify the day using the -d option.'
+        )
+        sys.exit()
 
     aoc = AOC()
 
