@@ -2,6 +2,7 @@ settings.toml
 *.log
 db.sqlite
 input
+*.o
 
 # editor
 .vscode

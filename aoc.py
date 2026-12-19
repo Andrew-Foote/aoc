@@ -11,7 +11,7 @@ from typing import Optional
 import urllib.parse
 import urllib.request
 import methodlib
-from methods import haskell, prolog, python, sql
+from methods import c, haskell, prolog, python, sql
 from utils import newlineescape
 from zoneinfo import ZoneInfo
 
