@@ -3,27 +3,27 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "aoc.h"
 
 typedef struct id_with_count {
     long id;
     int count;
 } id_with_count_t;
 
-int cmp_ids_with_counts(const void *a, const void *b) {
-    id_with_count_t arg1 = *(const id_with_count_t *)a;
-    id_with_count_t arg2 = *(const id_with_count_t *)b;
+int cmp_ids_most_common_first(const void *a, const void *b) {
+    id_with_count_t arg1 = *(id_with_count_t *)a;
+    id_with_count_t arg2 = *(id_with_count_t *)b;
 
     if (arg1.count < arg2.count) return 1;
     if (arg1.count > arg2.count) return -1;
     return 0;
 }
 
-void die(const char *msg) {
-    puts(msg);
-    exit(EXIT_FAILURE);
+int cmp_ids_least_common_first(const void *a, const void *b) {
+    return -cmp_ids_most_common_first(a, b);
 }
 
-const char *p1(FILE *input) {
+char *solve(FILE *input, int (*cmp)(const void *, const void *)) {
     char line[8];
 
     size_t id_count = 0;
@@ -65,7 +65,7 @@ const char *p1(FILE *input) {
     if (ferror(input)) die("Failed to read input");
     assert(feof(input));
 
-    qsort(ids, id_count, sizeof(id_with_count_t), cmp_ids_with_counts);
+    qsort(ids, id_count, sizeof(id_with_count_t), cmp);
 
     assert(id_count >= 3);
     long id1 = ids[0].id;
@@ -82,35 +82,14 @@ const char *p1(FILE *input) {
     return answer_s;
 }
 
+char *p1(FILE *input) {
+    return solve(input, cmp_ids_most_common_first);
+}
+
+char *p2(FILE *input) {
+    return solve(input, cmp_ids_least_common_first);
+}
+
 int main(int argc, char **argv) { 
-    assert(argc >= 1);
-    if (argc == 1) die("Expected 1 or 2 arguments");
-
-    const char *mode = argv[1];
-
-    if (!strcmp(mode, "test_defs")) {
-        if (argc != 2) die("Expected exactly 1 argument in 'test_defs' mode");
-        puts(TEST_DEFS);
-    } else if (!strcmp(mode, "has_facet")) {
-        if (argc != 3) die("Expected exactly 2 arguments in 'has_facet' mode");
-        const char *facet = argv[2];
-
-        if (!strcmp(facet, "p1")) {
-            puts("y");
-        } else {
-            puts("n");
-        }
-    } else if (!strcmp(mode, "run_facet")) {
-        if (argc != 3) die("Expected exactly 2 arguments in 'run_facet' mode");
-        const char *facet = argv[2];
-
-        if (!strcmp(facet, "p1")) {
-            fputs(p1(stdin), stdout);
-        } else {
-            printf("Unknown facet %s", facet);
-            exit(EXIT_FAILURE);
-        }
-    }
-
-    return EXIT_SUCCESS;
+    return aoc_main(argc, argv, p1, p2);
 }

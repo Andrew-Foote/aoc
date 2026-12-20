@@ -46,7 +46,10 @@ def _run(year: int, day: int, mode: Mode) -> str:
     with chdir(project_path()):
         try:
             subprocess.run([
-                'gcc', f'y{year}/d{day}.c', '-o', f'y{year}/d{day}.o', '-Wextra'
+                'gcc', f'y{year}/d{day}.c', 
+                '-o', f'y{year}/d{day}.o', 
+                '-Wall', '-Wextra', '-Wpedantic',
+                '-I', 'lib'
             ]).check_returncode()
         except subprocess.CalledProcessError:
             raise CompileError from None
