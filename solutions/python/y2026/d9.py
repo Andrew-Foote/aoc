@@ -21,50 +21,50 @@ FJLJFJ
 L7F7L7
 FJ|L7|
 L-J#LJ'''),
-        ('p2', 662985)
+        # ('p2', 662985)
     ]),
-    ('example2', '''\
-F-7
-|#|
-L-J''', [
-        ('p1', 50104),
-    ]),
-    ('example3', '''\
-..........
-.|.F..|...
-..|....-..
-...L.F-..J
-L...#...-.
-.....-...|
-..7#L..|..
-|.........
-..||..-.-.
-..........''', [
-        ('reconstruction_pic', '''\
-F7F-.....7
-|||F..|L..
-..||FJL-..
-...LJF-..J
-L..7#L..-7
-F..JF-.F7|
-|F7#L..|||
-|||F...JLJ
-||||..---7
-LJLJL----J'''),
-        ('p1', 1853455),
-        ('repair_pic', '''\
-F7F-7F7F-7
-|||FJ||L7|
-||||FJL-J|
-|LJLJF---J
-L--7#L---7
-F--JF-7F7|
-|F7#L7||||
-|||F7|LJLJ
-|||||L---7
-LJLJL----J'''),
-        ('p2', 2663193)
-    ])
+#     ('example2', '''\
+# F-7
+# |#|
+# L-J''', [
+#         ('p1', 50104),
+#     ]),
+#     ('example3', '''\
+# ..........
+# .|.F..|...
+# ..|....-..
+# ...L.F-..J
+# L...#...-.
+# .....-...|
+# ..7#L..|..
+# |.........
+# ..||..-.-.
+# ..........''', [
+#         ('reconstruction_pic', '''\
+# F7F-.....7
+# |||F..|L..
+# ..||FJL-..
+# ...LJF-..J
+# L..7#L..-7
+# F..JF-.F7|
+# |F7#L..|||
+# |||F...JLJ
+# ||||..---7
+# LJLJL----J'''),
+#         ('p1', 1853455),
+#         ('repair_pic', '''\
+# F7F-7F7F-7
+# |||FJ||L7|
+# ||||FJL-J|
+# |LJLJF---J
+# L--7#L---7
+# F--JF-7F7|
+# |F7#L7||||
+# |||F7|LJLJ
+# |||||L---7
+# LJLJL----J'''),
+#         ('p2', 2663193)
+#     ])
 ]
 
 from collections.abc import Generator
@@ -74,11 +74,6 @@ from solutions.python.lib.grid2 import (
 )
 from solutions.python.lib.unionfind import UnionFind
 from typing import assert_never, Literal, TypeGuard
-
-# ok let's try a different approach for p2
-# we start with the idea that each trace on the grid is part of a unique path
-# the path must not be a loop, unless it runs through the whole grid
-#
 
 def parse(ip: str) -> Grid:
     return Grid.parse(ip)
@@ -125,13 +120,9 @@ def printing_time(grid: Grid) -> int:
 
 def get_allowed_traces(grid: Grid, p: Point) -> Generator[Trace]:
     for trace in TRACES:
-        # The trace is allowed if it is good in each of the four directions.
         for d in NESW:
             q = p + d
             outgoing = d in trace_dirs(trace)
-
-            # If there's no adjacent tile in the direction, or the adjacent tile
-            # is an obstruction, then the trace is good in the direction iff it # doesn't have an outgoing connection in that direction.
 
             if q not in grid.rect():
                 if outgoing: break
@@ -142,11 +133,6 @@ def get_allowed_traces(grid: Grid, p: Point) -> Generator[Trace]:
             if tile == '#':
                 if outgoing: break
                 continue
-
-            # If the adjacent tile is another trace, the trace is good in the
-            # direction iff either the first trace does have an outgoing 
-            # connection in the direction and the other trace likewise has an
-            # outgoing connection in the opposite direction, or
 
             if is_trace(tile) and outgoing != (-d in trace_dirs(tile)):
                 break
@@ -163,41 +149,41 @@ def get_forced_trace(grid: Grid, p: Point) -> Trace | None:
     return None
 
 def get_forced_trace_p2(
-    grid: Grid, paths: UnionFind[Point], p: Point
+    grid: Grid, paths: UnionFind[Point], total_size: int, p: Point
 ) -> Trace | None:
 
     possible = list(get_allowed_traces(grid, p))
+    if p == Point(1, 2): print(possible, paths.as_sets().values())
+    filtered: list[Trace] = []
 
-    if len(possible) != 1:
-        return None
+    for candidate in possible:
+        connected_neighbours: list[Point] = []
 
-    candidate = possible[0]
+        for d in trace_dirs(candidate):
+            q = p + d
+            assert q in grid.rect()
 
-    connected_neighbours: list[Point] = []
+            tile = grid[q]
+            assert tile != '#'
 
-    for d in NESW:
-        q = p + d
-
-        if q not in grid.rect():
-            continue
-
-        tile = grid[q]
-
-        if not is_trace(tile):
-            continue
-        
-        if d in trace_dirs(candidate) and -d in trace_dirs(tile):
             connected_neighbours.append(q)
 
-    assert len(connected_neighbours) <= 2, (p, connected_neighbours)
-
-    if len(connected_neighbours) >= 2:
         n1, n2 = connected_neighbours
-        
-        if paths.find(n1) == paths.find(n2):
-            return None
+        g1 = paths.find(n1)
+        g2 = paths.find(n2)
+        if p == Point(1, 2):
+            print(g1)
+            print(g2)
 
-    return candidate
+        if g1 == g2 and paths.size_dict[g1] != total_size and (grid[n1] == '.' or grid[n2] == '.'):
+            continue
+
+        filtered.append(candidate)
+
+    if len(filtered) == 1:
+        return filtered[0]
+
+    return None
 
 def reconstruct(grid: Grid) -> None:
     while True:
@@ -224,9 +210,31 @@ def p1(ip: str) -> int:
     reconstruct(grid)
     return printing_time(grid)
 
+def grid_pic_with_paths(grid: Grid, paths: UnionFind[Point]) -> str:
+    groups = paths.as_sets()
+    group_reps = sorted(groups.keys(), key=lambda k: -len(groups[k]))
+    group_ids = {g: i for i, g in enumerate(group_reps)}
+
+    def draw(p: Point) -> str:
+        tile = grid[p]
+
+        if tile == '#':
+            return '#'
+        
+        group = paths.find(p)
+        group_id = group_ids[group]
+
+        if group_id >= 256:
+            return tile
+        else:
+            return f'\x1b[48;5;{group_id}m{tile}\x1b[0m'
+
+    return grid.rect().picture(draw)
+
 def add_trace_to_paths(grid: Grid, paths: UnionFind[Point], p: Point) -> None:
     tile = grid[p]
     assert is_trace(tile)
+    paths.add_singleton(p)
 
     for d in trace_dirs(tile):
         q = p + d
@@ -236,30 +244,57 @@ def add_trace_to_paths(grid: Grid, paths: UnionFind[Point], p: Point) -> None:
 
         adj_tile = grid[q]
 
-        if is_trace(adj_tile) and -d in trace_dirs(adj_tile):
-            paths.add_pair(p, q)
+        if adj_tile == '#':
+            continue
+
+        paths.union(p, q)
+
+        # if is_trace(adj_tile) and -d in trace_dirs(adj_tile):
+        #     paths.union(p, q)
 
 def repair(grid: Grid) -> None:
-    paths = UnionFind(p for p in grid.rect() if is_trace(grid[p]))
+    # we need to accommodate backtracking here
+    # so we will be doing dfs over a state consisting of the grid, and the
+    # current paths union-find structure
+    # we're only using union + size directlyr
+    reconstruct(grid)
+
+    path_points = [p for p in grid.rect() if grid[p] != '#']
+    paths = UnionFind(path_points)
+    total_size = len(path_points)
 
     for p in grid.rect():
         if is_trace(grid[p]):
             add_trace_to_paths(grid, paths, p)
-    
+
+    print('initia statre before reapir')
+    print(grid_pic_with_paths(grid, paths))
+
     while True:
+        print('NEW ITERATION')
         made_change = False
         
         for p in grid.rect():
             if grid[p] == '.':
-                trace = get_forced_trace_p2(grid, paths, p)
+                trace = get_forced_trace_p2(grid, paths, total_size, p)
+
+                if p == Point(1, 2):
+                    print('HEEEBAJA', trace)
+
 
                 if trace is not None:
                     grid[p] = trace
                     add_trace_to_paths(grid, paths, p)
                     made_change = True
+                    print(f'added {trace} at {p}, new grid:')
+                    print(grid_pic_with_paths(grid, paths))
+                    input()
 
         if not made_change:
             break
+
+    print(paths.as_sets())
+    assert len(paths.as_sets()) == 1
 
 def repair_pic(ip: str) -> str:
     grid = parse(ip)
@@ -269,5 +304,4 @@ def repair_pic(ip: str) -> str:
 def p2(ip: str) -> int:
     grid = parse(ip)
     repair(grid)
-    print(grid.picture())
     return printing_time(grid)

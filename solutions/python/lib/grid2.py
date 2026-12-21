@@ -157,8 +157,8 @@ class Rect:
         )
     
     def __iter__(self) -> Generator[Point]:
-        for x in range(self.left, self.right):
-            for y in range(self.top, self.bottom):
+        for y in range(self.top, self.bottom):
+            for x in range(self.left, self.right):
                 yield Point(x, y)
     
     def picture(self, draw: Callable[[Point], str]) -> str:

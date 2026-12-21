@@ -6,16 +6,19 @@ from dataclasses import dataclass, field
 class UnionFind[T]:
     parent_dict: dict[T, T] = field(default_factory=dict)
     rank_dict: dict[T, int] = field(default_factory=dict)
+    size_dict: dict[T, int] = field(default_factory=dict)
 
     def __init__(self, elems: Iterable[T]) -> None:
         self.parent_dict = {}
         self.rank_dict = {}
+        self.size_dict = {}
 
         for elem in elems:
             self.add_singleton(elem)
 
     def add_singleton(self, elem: T) -> None:
         self.rank_dict[elem] = 0
+        self.size_dict[elem] = 1
 
     def find(self, elem: T) -> T:
         parent_dict = self.parent_dict
@@ -47,6 +50,8 @@ class UnionFind[T]:
 
         if a_rank == b_rank:
             rank_dict[a] += 1
+
+        self.size_dict[a] += self.size_dict[b]
     
     def add_pair(self, a: T, b: T) -> None:
         self.add_singleton(a)
