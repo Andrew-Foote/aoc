@@ -21,50 +21,50 @@ FJLJFJ
 L7F7L7
 FJ|L7|
 L-J#LJ'''),
-        # ('p2', 662985)
+        ('p2', 662985)
     ]),
-#     ('example2', '''\
-# F-7
-# |#|
-# L-J''', [
-#         ('p1', 50104),
-#     ]),
-#     ('example3', '''\
-# ..........
-# .|.F..|...
-# ..|....-..
-# ...L.F-..J
-# L...#...-.
-# .....-...|
-# ..7#L..|..
-# |.........
-# ..||..-.-.
-# ..........''', [
-#         ('reconstruction_pic', '''\
-# F7F-.....7
-# |||F..|L..
-# ..||FJL-..
-# ...LJF-..J
-# L..7#L..-7
-# F..JF-.F7|
-# |F7#L..|||
-# |||F...JLJ
-# ||||..---7
-# LJLJL----J'''),
-#         ('p1', 1853455),
-#         ('repair_pic', '''\
-# F7F-7F7F-7
-# |||FJ||L7|
-# ||||FJL-J|
-# |LJLJF---J
-# L--7#L---7
-# F--JF-7F7|
-# |F7#L7||||
-# |||F7|LJLJ
-# |||||L---7
-# LJLJL----J'''),
-#         ('p2', 2663193)
-#     ])
+    ('example2', '''\
+F-7
+|#|
+L-J''', [
+        ('p1', 50104),
+    ]),
+    ('example3', '''\
+..........
+.|.F..|...
+..|....-..
+...L.F-..J
+L...#...-.
+.....-...|
+..7#L..|..
+|.........
+..||..-.-.
+..........''', [
+        ('reconstruction_pic', '''\
+F7F-.....7
+|||F..|L..
+..||FJL-..
+...LJF-..J
+L..7#L..-7
+F..JF-.F7|
+|F7#L..|||
+|||F...JLJ
+||||..---7
+LJLJL----J'''),
+        ('p1', 1853455),
+        ('repair_pic', '''\
+F7F-7F7F-7
+|||FJ||L7|
+||||FJL-J|
+|LJLJF---J
+L--7#L---7
+F--JF-7F7|
+|F7#L7||||
+|||F7|LJLJ
+|||||L---7
+LJLJL----J'''),
+        ('p2', 2663193)
+    ])
 ]
 
 from collections.abc import Generator
@@ -153,7 +153,6 @@ def get_forced_trace_p2(
 ) -> Trace | None:
 
     possible = list(get_allowed_traces(grid, p))
-    if p == Point(1, 2): print(possible, paths.as_sets().values())
     filtered: list[Trace] = []
 
     for candidate in possible:
@@ -171,11 +170,15 @@ def get_forced_trace_p2(
         n1, n2 = connected_neighbours
         g1 = paths.find(n1)
         g2 = paths.find(n2)
-        if p == Point(1, 2):
-            print(g1)
-            print(g2)
 
-        if g1 == g2 and paths.size_dict[g1] != total_size and (grid[n1] == '.' or grid[n2] == '.'):
+        if (
+            g1 == g2
+
+            # this part is crucial---but I'm not sure why!
+            and (grid[n1] == '.' or grid[n2] == '.')
+
+            and paths.size_dict[g1] != total_size
+        ):
             continue
 
         filtered.append(candidate)
@@ -210,6 +213,63 @@ def p1(ip: str) -> int:
     reconstruct(grid)
     return printing_time(grid)
 
+def add_trace_to_paths(grid: Grid, paths: UnionFind[Point], p: Point) -> None:
+    tile = grid[p]
+    assert is_trace(tile)
+    paths.add_singleton(p)
+
+    for d in trace_dirs(tile):
+        q = p + d
+
+        if q not in grid.rect():
+            continue
+
+        adj_tile = grid[q]
+
+        if adj_tile == '#':
+            continue
+
+        paths.union(p, q)
+
+def repair(grid: Grid) -> None:
+    reconstruct(grid)
+
+    path_points = [p for p in grid.rect() if grid[p] != '#']
+    paths = UnionFind(path_points)
+    total_size = len(path_points)
+
+    for p in grid.rect():
+        if is_trace(grid[p]):
+            add_trace_to_paths(grid, paths, p)
+
+    while True:
+        made_change = False
+        
+        for p in grid.rect():
+            if grid[p] == '.':
+                trace = get_forced_trace_p2(grid, paths, total_size, p)
+
+                if trace is not None:
+                    grid[p] = trace
+                    add_trace_to_paths(grid, paths, p)
+                    made_change = True
+
+        if not made_change:
+            break
+
+    assert len(paths.as_sets()) == 1
+
+def repair_pic(ip: str) -> str:
+    grid = parse(ip)
+    repair(grid)
+    return grid.picture()
+
+def p2(ip: str) -> int:
+    grid = parse(ip)
+    repair(grid)
+    return printing_time(grid)
+
+# for debugging
 def grid_pic_with_paths(grid: Grid, paths: UnionFind[Point]) -> str:
     groups = paths.as_sets()
     group_reps = sorted(groups.keys(), key=lambda k: -len(groups[k]))
@@ -230,78 +290,3 @@ def grid_pic_with_paths(grid: Grid, paths: UnionFind[Point]) -> str:
             return f'\x1b[48;5;{group_id}m{tile}\x1b[0m'
 
     return grid.rect().picture(draw)
-
-def add_trace_to_paths(grid: Grid, paths: UnionFind[Point], p: Point) -> None:
-    tile = grid[p]
-    assert is_trace(tile)
-    paths.add_singleton(p)
-
-    for d in trace_dirs(tile):
-        q = p + d
-
-        if q not in grid.rect():
-            continue
-
-        adj_tile = grid[q]
-
-        if adj_tile == '#':
-            continue
-
-        paths.union(p, q)
-
-        # if is_trace(adj_tile) and -d in trace_dirs(adj_tile):
-        #     paths.union(p, q)
-
-def repair(grid: Grid) -> None:
-    # we need to accommodate backtracking here
-    # so we will be doing dfs over a state consisting of the grid, and the
-    # current paths union-find structure
-    # we're only using union + size directlyr
-    reconstruct(grid)
-
-    path_points = [p for p in grid.rect() if grid[p] != '#']
-    paths = UnionFind(path_points)
-    total_size = len(path_points)
-
-    for p in grid.rect():
-        if is_trace(grid[p]):
-            add_trace_to_paths(grid, paths, p)
-
-    print('initia statre before reapir')
-    print(grid_pic_with_paths(grid, paths))
-
-    while True:
-        print('NEW ITERATION')
-        made_change = False
-        
-        for p in grid.rect():
-            if grid[p] == '.':
-                trace = get_forced_trace_p2(grid, paths, total_size, p)
-
-                if p == Point(1, 2):
-                    print('HEEEBAJA', trace)
-
-
-                if trace is not None:
-                    grid[p] = trace
-                    add_trace_to_paths(grid, paths, p)
-                    made_change = True
-                    print(f'added {trace} at {p}, new grid:')
-                    print(grid_pic_with_paths(grid, paths))
-                    input()
-
-        if not made_change:
-            break
-
-    print(paths.as_sets())
-    assert len(paths.as_sets()) == 1
-
-def repair_pic(ip: str) -> str:
-    grid = parse(ip)
-    repair(grid)
-    return grid.picture()
-
-def p2(ip: str) -> int:
-    grid = parse(ip)
-    repair(grid)
-    return printing_time(grid)
