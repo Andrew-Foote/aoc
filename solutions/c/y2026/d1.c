@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "util.h"
 #include "aoc.h"
 
 typedef struct id_with_count {
@@ -23,7 +24,7 @@ int cmp_ids_least_common_first(const void *a, const void *b) {
     return -cmp_ids_most_common_first(a, b);
 }
 
-char *solve(FILE *input, int (*cmp)(const void *, const void *)) {
+const char *solve(FILE *input, int (*cmp)(const void *, const void *)) {
     char line[8];
 
     size_t id_count = 0;
@@ -71,22 +72,15 @@ char *solve(FILE *input, int (*cmp)(const void *, const void *)) {
     long id1 = ids[0].id;
     long id2 = ids[1].id;
     long id3 = ids[2].id;
-    long answer = id1 * id2 * id3;
-
-    char *answer_s = malloc(16);
-    if (answer_s == NULL) die("Failed to allocate space for answer string");
-
-    if (snprintf(answer_s, 16, "%ld", answer) >= 16)
-        die("Not enough space allocated for answer string");
-
-    return answer_s;
+    long ans = id1 * id2 * id3;
+    return ltostr(ans, 16);
 }
 
-char *p1(FILE *input) {
+const char *p1(FILE *input) {
     return solve(input, cmp_ids_most_common_first);
 }
 
-char *p2(FILE *input) {
+const char *p2(FILE *input) {
     return solve(input, cmp_ids_least_common_first);
 }
 

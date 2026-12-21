@@ -121,7 +121,6 @@ def p2(ip: str) -> int:
     ], reverse=True)]
 
     transitions = [distance(ps, ns) for ps, ns in zip(state_seq, state_seq[1:])]
-
     return 6 * (len(ip) - (len(state_seq) - 1)) + sum(transitions)
 
     

@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef char *(*solution_t)(FILE *);
+typedef const char *(*solution_t)(FILE *);
 
 void die(char *msg) {
     puts(msg);

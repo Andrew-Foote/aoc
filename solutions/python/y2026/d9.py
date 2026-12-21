@@ -67,517 +67,207 @@ LJLJL----J'''),
     ])
 ]
 
-import functools as ft
-
-from collections import ChainMap, defaultdict, deque
-from collections.abc import Callable, Generator, Iterable
-from dataclasses import dataclass
-from typing import Self
+from collections.abc import Generator
+from enum import Enum
 from solutions.python.lib.grid2 import (
-    EAST, Grid, NESW, NORTH, Point, Rect, SOUTH, Vec, WEST
+    EAST, Grid, NESW, NORTH, Point, SOUTH, Vec, WEST
 )
-from solutions.python.lib.graph import dfs, bfs
 from solutions.python.lib.unionfind import UnionFind
+from typing import assert_never, Literal, TypeGuard
 
-@dataclass(eq=False)
-class LayeredGrid:
-    base: Grid
-    layers: ChainMap[Point, str]
+# ok let's try a different approach for p2
+# we start with the idea that each trace on the grid is part of a unique path
+# the path must not be a loop, unless it runs through the whole grid
+#
 
-    def __getitem__(self, p: Point) -> str:
-        return self.layers.get(p, self.base[p])
+def parse(ip: str) -> Grid:
+    return Grid.parse(ip)
 
-    def new_child(self, m: dict[Point, str]) -> Self:
-        return self.__class__(self.base, self.layers.new_child(m))
+Trace = Literal['|', '-', 'F', '7', 'L', 'J']
+TRACES: list[Trace] = ['|', '-', 'F', '7', 'L', 'J']
 
-    def rect(self) -> Rect:
-        return self.base.rect()
+def is_trace(tile: str) -> TypeGuard[Trace]:
+    return tile in TRACES
 
-    def picture(self) -> str:
-        return self.base.rect().picture(lambda p: self[p])
+def trace_dirs(trace: Trace) -> tuple[Vec, Vec]:
+    match trace:
+        case '|': return NORTH, SOUTH
+        case '-': return EAST, WEST
+        case 'F': return EAST, SOUTH
+        case '7': return SOUTH, WEST
+        case 'L': return NORTH, EAST
+        case 'J': return NORTH, WEST
+        case _: assert_never(trace)
 
-    def picture_with_path(self, path: 'Path') -> str:
-        def draw(p: Point) -> str:
-            if p in path:
-                return f'\033[94m{self[p]}\033[0m'
-
-            return self[p]
-
-        return self.base.rect().picture(draw)
-
-    @property
-    def width(self) -> int:
-        return self.base.width
-
-    @property
-    def height(self) -> int:
-        return self.base.height
-    
-    @property
-    def area(self) -> int:
-        return self.base.area
-
-def parse(ip: str) -> LayeredGrid:
-    return LayeredGrid(Grid.parse(ip), ChainMap())
-
-TRACES = '|-F7LJ'
-
-TRACE_DIRS = {
-    '|': frozenset({NORTH, SOUTH}),
-    '-': frozenset({EAST, WEST}),
-    'F': frozenset({SOUTH, EAST}),
-    '7': frozenset({SOUTH, WEST}),
-    'L': frozenset({NORTH, EAST}),
-    'J': frozenset({NORTH, WEST}),
-}
-
-TRACE_TIMES = {
-    '|': 2,
-    '-': 3,
-    'F': 5,
-    '7': 7,
-    'L': 11,
-    'J': 13,
-}
-
-DIRS_FROM_TRACE = {dirs: trace for trace, dirs in TRACE_DIRS.items()}
-
-def trace_dirs(trace: str) -> frozenset[Vec]:
-    return TRACE_DIRS[trace]
-
-def trace_from_dirs(dirs: Iterable[Vec]) -> str:
-    return DIRS_FROM_TRACE[frozenset(dirs)]
-
-def trace_time(trace: str) -> int:
-    return TRACE_TIMES[trace]
+def trace_time(trace: Trace) -> int:
+    match trace:
+        case '|': return 2
+        case '-': return 3
+        case 'F': return 5
+        case '7': return 7
+        case 'L': return 11
+        case 'J': return 13
+        case _: assert_never(trace)
 
 def position_factor(p: Point) -> int:
     return 1 + p.y + 1000 * p.x
 
-def printing_time(grid: LayeredGrid) -> int:
+def printing_time(grid: Grid) -> int:
     total = 0
 
     for p in grid.rect():
         tile = grid[p]
 
-        if tile not in '#.':
+        if is_trace(tile):
             total += trace_time(tile) * position_factor(p)
 
     return total
 
-@ft.cache
-def tile_compatibility(t1: str, t2: str, d: Vec) -> int:
-    """Returns a compatibility score for the two given tiles, assuming the
-    second is adjacent to and in the given direction from the first. The score
-    is 0 if this would be an impossible state, 1 if it's a possible state but
-    the tiles can't be connected along this direction, 2 if it the tiles can be
-    connected but currently aren't, and 3 if the tiles are already connected."""
-
-    if t1 == '#':
-        if t2 not in '#.' and -d in trace_dirs(t2):
-            return 0
-        
-        return 1
-    
-    if t2 == '#':
-        if t1 not in '#.' and d in trace_dirs(t1):
-            return 0
-        
-        return 1
-
-    if t1 == '.':
-        if t2 != '.' and -d not in trace_dirs(t2):
-            return 1
-
-        return 2
-
-    if t2 == '.':
-        if t1 != '.' and d not in trace_dirs(t1):
-            return 1
-
-        return 2
-
-    if d in trace_dirs(t1) and -d in trace_dirs(t2):
-        return 3
-
-    if d not in trace_dirs(t1) and -d not in trace_dirs(t2):
-        return 1
-
-    return 0
-
-def pos_compatibility(grid: LayeredGrid, p: Point, q: Point) -> int:
-    d = q - p
-
-    if d not in NESW:
-        raise ValueError(f'points are not adjacent')
-
-    if p not in grid.rect():
-        t = grid[q]
-
-        if t not in '#.' and -d in trace_dirs(t):
-            return 0
-
-        return 1
-
-    if q not in grid.rect():
-        t = grid[p]
-
-        if t not in '#.' and d in trace_dirs(t):
-            return 0
-
-        return 1
-
-    return tile_compatibility(grid[p], grid[q], d)
-
-def possible_traces(grid: LayeredGrid, p: Point) -> Generator[str]:
-    assert grid[p] == '.', p
-
+def get_allowed_traces(grid: Grid, p: Point) -> Generator[Trace]:
     for trace in TRACES:
-        if all(
-            pos_compatibility(grid.new_child({p: trace}), p, p + d) > 0 
-            for d in NESW
-        ):
-            if (
-                trace == 'F' and grid[p + EAST] == '7'
-                and grid[p + SOUTH] == 'L' and grid[p + SOUTH + EAST] == 'J'
-            ) or (
-                trace == '7' and grid[p + WEST] == 'F'
-                and grid[p + SOUTH] == 'J' and grid[p + SOUTH + WEST] == 'L'
-            ) or (
-                trace == 'L' and grid[p + EAST] == 'J'
-                and grid[p + NORTH] == 'F' and grid[p + NORTH + EAST] == '7'
-            ) or (
-                trace == 'J' and grid[p + WEST] == 'L'
-                and grid[p + NORTH] == '7' and grid[p + NORTH + WEST] == 'F'
-            ):
+        # The trace is allowed if it is good in each of the four directions.
+        for d in NESW:
+            q = p + d
+            outgoing = d in trace_dirs(trace)
+
+            # If there's no adjacent tile in the direction, or the adjacent tile
+            # is an obstruction, then the trace is good in the direction iff it # doesn't have an outgoing connection in that direction.
+
+            if q not in grid.rect():
+                if outgoing: break
                 continue
-            
+
+            tile = grid[q]
+
+            if tile == '#':
+                if outgoing: break
+                continue
+
+            # If the adjacent tile is another trace, the trace is good in the
+            # direction iff either the first trace does have an outgoing 
+            # connection in the direction and the other trace likewise has an
+            # outgoing connection in the opposite direction, or
+
+            if is_trace(tile) and outgoing != (-d in trace_dirs(tile)):
+                break
+
+        else:
             yield trace
 
-def reconstruct(
-    grid: LayeredGrid, damaged: set[Point] | None=None
-) -> tuple[LayeredGrid, set[Point]]:
+def get_forced_trace(grid: Grid, p: Point) -> Trace | None:
+    possible = list(get_allowed_traces(grid, p))
 
-    if damaged is None:
-        damaged = {p for p in grid.rect() if grid[p] == '.'}
-    else:
-        damaged = damaged.copy()
+    if len(possible) == 1:
+        return possible[0]
 
-    replacements: dict[Point, str] = {}
-    grid = grid.new_child(replacements)
+    return None
 
+def get_forced_trace_p2(
+    grid: Grid, paths: UnionFind[Point], p: Point
+) -> Trace | None:
+
+    possible = list(get_allowed_traces(grid, p))
+
+    if len(possible) != 1:
+        return None
+
+    candidate = possible[0]
+
+    connected_neighbours: list[Point] = []
+
+    for d in NESW:
+        q = p + d
+
+        if q not in grid.rect():
+            continue
+
+        tile = grid[q]
+
+        if not is_trace(tile):
+            continue
+        
+        if d in trace_dirs(candidate) and -d in trace_dirs(tile):
+            connected_neighbours.append(q)
+
+    assert len(connected_neighbours) <= 2, (p, connected_neighbours)
+
+    if len(connected_neighbours) >= 2:
+        n1, n2 = connected_neighbours
+        
+        if paths.find(n1) == paths.find(n2):
+            return None
+
+    return candidate
+
+def reconstruct(grid: Grid) -> None:
     while True:
-        new_replacements: dict[Point, str] = {}
+        made_change = False
+        
+        for p in grid.rect():
+            if grid[p] == '.':
+                trace = get_forced_trace(grid, p)
 
-        for p in damaged:
-            traces = list(possible_traces(grid, p))
+                if trace is not None:
+                    grid[p] = trace
+                    made_change = True
 
-            if len(traces) == 1:
-                new_replacements[p] = traces[0]
-
-        if not new_replacements:
+        if not made_change:
             break
-
-        for p, trace in new_replacements.items():
-            damaged.remove(p)
-            replacements[p] = trace
-
-    return grid, damaged
 
 def reconstruction_pic(ip: str) -> str:
     grid = parse(ip)
-    grid, _ = reconstruct(grid)
+    reconstruct(grid)
     return grid.picture()
 
 def p1(ip: str) -> int:
     grid = parse(ip)
-    grid, _ = reconstruct(grid)
+    reconstruct(grid)
     return printing_time(grid)
 
-@dataclass
-class Path:
-    visited: ChainMap[Point, bool]
-    coda: deque[Point]
+def add_trace_to_paths(grid: Grid, paths: UnionFind[Point], p: Point) -> None:
+    tile = grid[p]
+    assert is_trace(tile)
 
-    def __init__(self, ps: Iterable[Point]=()) -> None:
-        visited: dict[Point, bool] = {}
-        coda: deque[Point] = deque(maxlen=2)
+    for d in trace_dirs(tile):
+        q = p + d
 
-        for p in ps:
-            visited[p] = True
-            coda.append(p)
-
-        self.visited = ChainMap(visited)
-        self.coda = coda
-
-    def __len__(self) -> int:
-        return len(self.visited)
-
-    def __contains__(self, p: Point) -> bool:
-        return p in self.visited
-
-    def __getitem__(self, i: int) -> Point:
-        if i in (-1, -2):
-            return self.coda[i]
-
-        raise ValueError(
-            'Path objects only remember the order of the last two items'
-        )
-
-    def extended_copy(self, ps: Iterable[Point]) -> Self:
-        visited: dict[Point, bool] = {}
-        coda = self.coda.copy()
-
-        for p in ps:
-            visited[p] = True
-            coda.append(p)
-
-        result = self.__class__()
-        result.visited = self.visited.new_child(visited)
-        result.coda = coda
-        return result
-
-def continue_path(grid: LayeredGrid, path: Path) -> Path:
-    assert len(path) >= 2
-    continuation: list[Point] = [path[-1]]
-
-    while True:
-        p = continuation[-1]
-
-        if grid[p] == '.':
-            break
-
-        qs: list[Point] = []
-
-        for d in NESW:
-            q = p + d
-
-            if pos_compatibility(grid, p, q) < 2:
-                continue
-
-            if q in path or q in continuation:
-                continue
-
-            qs.append(q)
-
-        if len(qs) != 1:
-            break
-
-        continuation.append(qs[0])
-
-    return path.extended_copy(continuation)
-
-def possible_repairs(
-    grid: LayeredGrid, damaged: set[Point], path: Path,
-    damaged_groups: dict[Point, set[Point]]
-) -> Generator[tuple[LayeredGrid, set[Point], Path]]:
-
-    p = path[-1]
-
-    if grid[p] != '.':
-        # print(f'loop closed at {p}')
-        # print(grid.picture_with_path(path))
-        # this means the path has closed the loop and we're done
-        return
-    
-    for trace in possible_traces(grid, p):
-        child_grid = grid.new_child({p: trace})
-        child_damaged = damaged - {p}
-        child_path = continue_path(child_grid, path)
-        # if we only pass in the part of the grid we need, that should speed
-        # this up massively
-        # print(len(child_path), 'starting reconstruction...')
-        damaged_group = child_damaged & damaged_groups[p]
-        child_grid, child_damaged_group = reconstruct(child_grid, damaged_group)
-        child_damaged = child_damaged - (damaged_group - child_damaged_group)
-        child_path = continue_path(child_grid, child_path)
-        # print(len(child_path), 'finished reconstruction')
-
-        if not chkpath(grid, path, p):
-            # print(grid.picture_with_path(path))
+        if q not in grid.rect():
             continue
-        
-        yield child_grid, child_damaged, child_path
 
-def chkpath(grid: LayeredGrid, path: Path, p: Point) -> bool:
+        adj_tile = grid[q]
 
-    # We can't hit the same side twice without having already hit all the 
-    # non-obstructed tiles in between, I think?
+        if is_trace(adj_tile) and -d in trace_dirs(adj_tile):
+            paths.add_pair(p, q)
 
-    side_data = {
-        'left': (0, None), 'right': (grid.width - 1, None),
-        'top': (None, 0), 'bottom': (None, grid.height - 1)
-    }
+def repair(grid: Grid) -> None:
+    paths = UnionFind(p for p in grid.rect() if is_trace(grid[p]))
 
-    def is_on_side(q: Point, side: str) -> bool:
-        req_x, req_y = side_data[side]
-
-        if req_x is None:
-            return q[0] == req_x
-
-        if req_y is None:
-            return q[1] == req_y
-
-        assert False
-
-    side_points: defaultdict[str, set[int]] = defaultdict(set)
-
-    for q in path.visited:
-        for side_name, (req_x, req_y) in side_data.items():
-            if req_x is None and q.y == req_y:
-                side_points[side_name].add(q.x)
-            elif req_y is None and q.x == req_x:
-                side_points[side_name].add(q.y)
-
-    def check_side(side):
-        if is_on_side(p, side) or True:
-            req_x, req_y = side_data[side]
-            ssp = sorted(side_points[side])
-
-            if not ssp:
-                return True
-
-            mp = min(ssp)
-            np = max(ssp)
-
-            if req_x is None:
-                for r in range(mp + 1, np):
-                    if r not in ssp and grid[Point(r, req_y)] != '#':
-                        print(f'HIT {side.upper()} SIDE TWICE')
-                        return False
-            elif req_y is None:
-                for r in range(mp + 1, np):
-                    if r not in ssp and grid[Point(req_x, r)] != '#':
-                        print(f'HIT {side.upper()} SIDE TWICE')
-                        return False
-
-        return True
-
-    for side in ('right', 'top', 'bottom'):
-        if not check_side(side):
-            return False
-
-    def check_corner(corner):
-        side1, side2 = corner.split('-')
-        _, req_y = side_data[side1]
-        req_x, _ = side_data[side2]
-        corner_point = Point(req_x, req_y)
-
-        if corner_point not in path:
-            if len(side_points[side1]) > 1 and len(side_points[side2]) > 1:
-                print(f'HIT {side1} AND {side2} WITHOUT CORNER')
-                return False
-
-        return True
-
-    for corner in ('top-right', 'bottom-right'):
-        if not check_corner(corner):
-            return False
-
-    return True
-
-    # If the path is continuous and covers all non-obstructed tiles, then we
-    # can't get from one side of the grid to another without visiting the
-    # adjacent corner tile(s). We can use this to prune the tree.
-
-    # no need to worry about top left corner as we always start there
-
-    if (
-        Point(grid.width - 1, 0) not in path
-        and p.x == grid.width - 1
-        and any(q.y == 0 for q in path.visited)
-    ):
-        print('BAZINGA!')
-        return False
-
-    if (
-        Point(grid.width - 1, grid.height - 1) not in path
-        and p.y == grid.height - 1 
-        and any(q.x == grid.width - 1 for q in path.visited)
-    ):
-        print('BAZONGA!')
-        return False
-
-    if (
-        Point(0, grid.height - 1) not in path
-        and p.x == 0
-        and any(q.y == grid.height - 1 for q in path.visited)
-    ):
-        print('BAZUNGA!')
-        return False
-
-    # hmm... if the path closes up, that could block off a lot of places
-    #
-    # |L-----7
-    # L7...F-J
-    #  |...L--7
-    #  L------J
-    # can we do something with that?
-
-    return True
-
-def get_viable_start(grid: LayeredGrid) -> tuple[Point, Point]:
     for p in grid.rect():
-        if grid[p] not in '#.':
-            for d in NESW:
-                q = p + d
-
-                if grid[q] not in '#.' and pos_compatibility(grid, p, q) == 3:
-                    return p, q
-
-    assert False
-
-def repair(grid: LayeredGrid) -> LayeredGrid:    
-    grid, damaged = reconstruct(grid)
-    print('finished initial reconstruction')
-
-    damaged_uf = UnionFind(damaged)
-
-    for p in damaged:
-        for q in (p + d for d in NESW):
-            if q in damaged:
-                damaged_uf.union(p, q)
-
-    damaged_groups = damaged_uf.as_dict()
-
-    path = Path(get_viable_start(grid))
-    path = continue_path(grid, path)
-
-    # The path needs to pass through every non-obstructed tile.
-    desired_length = sum(1 for p in grid.rect() if grid[p] != '#')
-    i = 0
-
-    for grid, damaged, path in dfs(
-        (grid, damaged, path), lambda args: possible_repairs(
-            *args, damaged_groups
-        )
-    ):
-        if i % 100 == 0:
-            print(f'iteration {i}, pathlen {len(path)}:\n' + grid.picture_with_path(path) + '\n')
-        #     input()
+        if is_trace(grid[p]):
+            add_trace_to_paths(grid, paths, p)
+    
+    while True:
+        made_change = False
         
-        # if not damaged:
-        #     print(f'leaf node at index {i}')
-        #     print(grid.picture_with_path(path))
-        
-        if not damaged and len(path) == desired_length:
-            return grid
+        for p in grid.rect():
+            if grid[p] == '.':
+                trace = get_forced_trace_p2(grid, paths, p)
 
-        i += 1
+                if trace is not None:
+                    grid[p] = trace
+                    add_trace_to_paths(grid, paths, p)
+                    made_change = True
 
-    assert False, 'no viable repair found...'
-
-    # idea: in order for a full path to be possible, at every stage, each
-    # 'region' of . tiles must have at least two 'entry points' to the path.
-    # so if we can keep track of those entry points, we may be able to prune
-    # the tree by seeing when those entry points decrease to 1 or 0
+        if not made_change:
+            break
 
 def repair_pic(ip: str) -> str:
     grid = parse(ip)
-    grid = repair(grid)
+    repair(grid)
     return grid.picture()
 
 def p2(ip: str) -> int:
     grid = parse(ip)
-    grid = repair(grid)
+    repair(grid)
+    print(grid.picture())
     return printing_time(grid)

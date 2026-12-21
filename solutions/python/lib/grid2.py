@@ -207,10 +207,10 @@ class Rect:
             yield p + WEST
 
     def inner_boundary(self) -> Generator[Point]:
-        yield from self.top_side
-        yield from self.inner_right_side
-        yield from self.inner_bottom_side
-        yield from self.left_side
+        yield from self.top_side()
+        yield from self.inner_right_side()
+        yield from self.inner_bottom_side()
+        yield from self.left_side()
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Grid:
