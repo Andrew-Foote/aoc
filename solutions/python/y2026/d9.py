@@ -64,8 +64,29 @@ F--JF-7F7|
 |||||L---7
 LJLJL----J'''),
         ('p2', 2663193)
-    ])
+    ]),
+    ('example4', '''\
+F..7
+L..J''', [
+        ('repair_pic', '''\
+F--7
+L--J''')
+    ]),
+    # this example requires backtracking to solve, it seems, so the current
+    # solution doesn't work for it
+#     ('example5', '''\
+# ##F-7
+# F....
+# |.7..
+# L...J''', [
+#     ('repair_pic', '''\
+# ##F-7
+# F-JFJ
+# |F7L7
+# LJL-J'''),
+# ])    
 ]
+
 
 from collections.abc import Generator
 from enum import Enum
@@ -107,16 +128,14 @@ def trace_time(trace: Trace) -> int:
 def position_factor(p: Point) -> int:
     return 1 + p.y + 1000 * p.x
 
+def tile_printing_time(grid: Grid, p: Point) -> int:
+    if is_trace(tile := grid[p]):
+        return trace_time(tile) * position_factor(p)
+
+    return 0
+
 def printing_time(grid: Grid) -> int:
-    total = 0
-
-    for p in grid.rect():
-        tile = grid[p]
-
-        if is_trace(tile):
-            total += trace_time(tile) * position_factor(p)
-
-    return total
+    return sum(tile_printing_time(grid, p) for p in grid.rect())
 
 def get_allowed_traces(grid: Grid, p: Point) -> Generator[Trace]:
     for trace in TRACES:
@@ -151,34 +170,20 @@ def get_forced_trace(grid: Grid, p: Point) -> Trace | None:
 def get_forced_trace_p2(
     grid: Grid, paths: UnionFind[Point], total_size: int, p: Point
 ) -> Trace | None:
-
+    
     possible = list(get_allowed_traces(grid, p))
+
+    if len(possible) == 1:
+        return possible[0]
+
     filtered: list[Trace] = []
 
     for candidate in possible:
-        connected_neighbours: list[Point] = []
+        d1, d2 = trace_dirs(candidate)
+        path1 = paths.find(p + d1)
+        path2 = paths.find(p + d2)
 
-        for d in trace_dirs(candidate):
-            q = p + d
-            assert q in grid.rect()
-
-            tile = grid[q]
-            assert tile != '#'
-
-            connected_neighbours.append(q)
-
-        n1, n2 = connected_neighbours
-        g1 = paths.find(n1)
-        g2 = paths.find(n2)
-
-        if (
-            g1 == g2
-
-            # this part is crucial---but I'm not sure why!
-            and (grid[n1] == '.' or grid[n2] == '.')
-
-            and paths.size_dict[g1] != total_size
-        ):
+        if path1 == path2 and paths.size_dict[path1] != total_size:
             continue
 
         filtered.append(candidate)
@@ -232,11 +237,13 @@ def add_trace_to_paths(grid: Grid, paths: UnionFind[Point], p: Point) -> None:
         paths.union(p, q)
 
 def repair(grid: Grid) -> None:
-    reconstruct(grid)
+    import time
+    start = time.perf_counter_ns()
 
     path_points = [p for p in grid.rect() if grid[p] != '#']
     paths = UnionFind(path_points)
     total_size = len(path_points)
+    damaged_points = {p for p in path_points if grid[p] == '.'}
 
     for p in grid.rect():
         if is_trace(grid[p]):
@@ -245,18 +252,20 @@ def repair(grid: Grid) -> None:
     while True:
         made_change = False
         
-        for p in grid.rect():
-            if grid[p] == '.':
-                trace = get_forced_trace_p2(grid, paths, total_size, p)
+        for p in list(damaged_points):
+            trace = get_forced_trace_p2(grid, paths, total_size, p)
 
-                if trace is not None:
-                    grid[p] = trace
-                    add_trace_to_paths(grid, paths, p)
-                    made_change = True
+            if trace is not None:
+                grid[p] = trace
+                damaged_points.remove(p)
+                add_trace_to_paths(grid, paths, p)
+                made_change = True
 
         if not made_change:
             break
 
+    elapsed = time.perf_counter_ns() - start
+    print(f'Time taken to repair: {elapsed / 1_000_000} ms')
     assert len(paths.as_sets()) == 1
 
 def repair_pic(ip: str) -> str:

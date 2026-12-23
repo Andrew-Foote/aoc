@@ -232,9 +232,12 @@ class Grid:
         if not self.rows:
             raise ValueError('empty grid')
         
-        for row in self.rows[1:]:
+        for i, row in enumerate(self.rows[1:], start=1):
             if len(row) != self.width:
-                raise ValueError('grid rows differ in length')
+                raise ValueError(
+                    f'grid row {i} has length {len(row)} but row 0 has '
+                    f'length {self.width}'
+                )
 
     @classmethod
     def parse(cls, src: str) -> Self:
