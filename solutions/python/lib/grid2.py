@@ -25,6 +25,12 @@ class Vec:
     def __floordiv__(self, scalar: int) -> 'Vec':
         return Vec(self.x // scalar, self.y // scalar)
 
+    def sqnorm(self) -> int:
+        return self.x ** 2 + self.y ** 2
+
+    def manhattan(self) -> int:
+        return abs(self.x) + abs(self.y)
+
     def rot_clockwise(self) -> 'Vec':
         return Vec(-self.y, self.x)
 

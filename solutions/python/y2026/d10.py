@@ -31,8 +31,11 @@ test_inputs = [
 ]
 
 import math
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from collections import deque
+from dataclasses import dataclass, field
+import heapq
+import itertools as it
 from solutions.python.lib.graph import dijkstra, gbfs
 from solutions.python.lib.grid2 import Grid, NESW, Point
 
@@ -40,71 +43,116 @@ def parse(ip: str) -> list[Grid]:
     regions = ip.split('\n\n')
     return [Grid.parse(region) for region in regions]
 
-def ins_count_for_robot(region: Grid, robot: Point) -> int:
-    queue = deque([(robot, 0)])
-    visited = {robot}
+def neighbours(region: Grid, p: Point) -> Generator[Point]:
+    for d in NESW:
+        q = p + d
 
-    while queue:
-        p, ins_count = queue.pop()
+        if q in region.rect() and region[q] != '#':
+            yield q
 
-        if region[p] == 'S':
-            return ins_count
+def ins_count_to_shelter_from(region: Grid, start: Point) -> int:
+    frontier = {start}
+    seen = {start}
 
-        for d in NESW:
-            q = p + d
+    for ins_count in it.count():
+        new_frontier: set[Point] = set()
 
-            if q not in region.rect() or region[q] == '#' or q in visited:
-                continue
+        for p in frontier:
+            if region[p] == 'S':
+                return ins_count
 
-            visited.add(q)
-            queue.appendleft((q, ins_count + 1))
+            for q in neighbours(region, p):
+                if q not in seen:
+                    seen.add(q)
+                    new_frontier.add(q)
+
+        if not new_frontier:
+            break
+
+        frontier = new_frontier
 
     assert False
 
-def ins_count_for_region(region: Grid) -> int:
+def ins_count_from_robots_to_shelters(region: Grid) -> int:
     robots = {p for p in region.rect() if region[p] == '@'}
-    return sum(ins_count_for_robot(region, robot) for robot in robots)
+    return sum(ins_count_to_shelter_from(region, robot) for robot in robots)
 
 def p1(ip: str) -> int:
     regions = parse(ip)
-    return math.prod(ins_count_for_region(region) for region in regions)
+    
+    return math.prod(
+        ins_count_from_robots_to_shelters(region) for region in regions
+    )
 
-def ins_count_for_region_p2(region: Grid) -> int:
+def neighbours_p2(
+    region: Grid, ps: tuple[Point, ...]
+) -> Generator[tuple[Point, ...]]:
+
+    for d in NESW:
+        qs: list[Point] = []
+        any_moved = False
+
+        for p in ps:
+            q = p + d
+
+            if q in region.rect() and region[q] != '#':
+                any_moved = True
+                qs.append(q)
+            else:
+                qs.append(p)
+
+        if any_moved:
+            yield tuple(qs)
+
+@dataclass(slots=True, order=True)
+class Node:
+    positions: tuple[Point, ...] = field(compare=False)
+    ins_count_to_shelter_lb: int
+
+def ins_count_from_robots_to_shelters_p2(region: Grid) -> int:
+    ins_count_to_shelter_from_map = {
+        p: ins_count_to_shelter_from(region, p) for p in region.rect()
+        if region[p] in '@.S'
+    }
+    
     robots = tuple(p for p in region.rect() if region[p] == '@')
-    queue = deque([(robots, 0)])
+    
+    queue = [Node(robots, max(
+        ins_count_to_shelter_from_map[robot] for robot in robots
+    ))]
+
+    heapq.heapify(queue)
     visited = {robots}
 
+    ins_count_to = {robots: 0}
+
     while queue:
-        ps, ins_count = queue.pop()
+        node = heapq.heappop(queue)
+        ps = node.positions
+        ins_count = ins_count_to[ps]
 
         if all(region[p] == 'S' for p in ps):
             return ins_count
 
-        for d in NESW:
-            qs: list[Point] = []
-            any_moved = False
+        for qs in neighbours_p2(region, ps):
+            if qs not in visited:
+                new_ins_count = ins_count + 1
 
-            for p in ps:
-                q = p + d
+                if qs not in ins_count_to or new_ins_count < ins_count_to[qs]:
+                    ins_count_to[qs] = new_ins_count
 
-                if q not in region.rect() or region[q] == '#':
-                    qs.append(p)
-                else:
-                    qs.append(q)
-                    any_moved = True
-
-            if not any_moved:
-                continue
-
-            if (qs_tup := tuple(qs)) not in visited:
-                visited.add(qs_tup)
-                queue.appendleft((qs_tup, ins_count + 1))
+                    heapq.heappush(queue, Node(qs, new_ins_count + max(
+                        ins_count_to_shelter_from_map[q] for q in qs
+                    )))
 
     assert False
 
 def p2(ip: str) -> int:
     regions = parse(ip)
-    return math.prod(ins_count_for_region_p2(region) for region in regions)
+    
+    return math.prod(
+        ins_count_from_robots_to_shelters_p2(region) for region in regions
+    )
 
 def region_pic(region: Grid, robots: tuple[Point, ...]) -> str:
     def draw(p: Point) -> str:
