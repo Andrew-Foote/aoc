@@ -31,12 +31,10 @@ test_inputs = [
 ]
 
 import math
-from collections.abc import Generator, Iterable
-from collections import deque
+from collections.abc import Generator
 from dataclasses import dataclass, field
 import heapq
 import itertools as it
-from solutions.python.lib.graph import dijkstra, gbfs
 from solutions.python.lib.grid2 import Grid, NESW, Point
 
 def parse(ip: str) -> list[Grid]:
@@ -50,16 +48,19 @@ def neighbours(region: Grid, p: Point) -> Generator[Point]:
         if q in region.rect() and region[q] != '#':
             yield q
 
-def ins_count_to_shelter_from(region: Grid, start: Point) -> int:
-    frontier = {start}
-    seen = {start}
+def ins_counts(region: Grid) -> Generator[tuple[Point, int]]:
+    """Yields (p, c) tuples where p is a point from which a shelter can be
+    reached, and c is the minimum number of instructions required to reach a
+    shelter. The tuples with the smallest c-values are yielded first."""
+
+    frontier = {p for p in region.rect() if region[p] == 'S'}
+    seen = frontier.copy()
 
     for ins_count in it.count():
         new_frontier: set[Point] = set()
 
         for p in frontier:
-            if region[p] == 'S':
-                return ins_count
+            yield (p, ins_count)
 
             for q in neighbours(region, p):
                 if q not in seen:
@@ -71,18 +72,13 @@ def ins_count_to_shelter_from(region: Grid, start: Point) -> int:
 
         frontier = new_frontier
 
-    assert False
-
-def ins_count_from_robots_to_shelters(region: Grid) -> int:
-    robots = {p for p in region.rect() if region[p] == '@'}
-    return sum(ins_count_to_shelter_from(region, robot) for robot in robots)
+def ins_count(region: Grid) -> int:
+    return sum(
+        ins_count for p, ins_count in ins_counts(region) if region[p] == '@'
+    )
 
 def p1(ip: str) -> int:
-    regions = parse(ip)
-    
-    return math.prod(
-        ins_count_from_robots_to_shelters(region) for region in regions
-    )
+    return math.prod(ins_count(region) for region in parse(ip))
 
 def neighbours_p2(
     region: Grid, ps: tuple[Point, ...]
@@ -109,21 +105,16 @@ class Node:
     positions: tuple[Point, ...] = field(compare=False)
     ins_count_to_shelter_lb: int
 
-def ins_count_from_robots_to_shelters_p2(region: Grid) -> int:
-    ins_count_to_shelter_from_map = {
-        p: ins_count_to_shelter_from(region, p) for p in region.rect()
-        if region[p] in '@.S'
-    }
-    
+def ins_count_p2(region: Grid) -> int:
+    ins_count_to_shelter_from = dict(ins_counts(region))
     robots = tuple(p for p in region.rect() if region[p] == '@')
     
     queue = [Node(robots, max(
-        ins_count_to_shelter_from_map[robot] for robot in robots
+        ins_count_to_shelter_from[robot] for robot in robots
     ))]
 
     heapq.heapify(queue)
     visited = {robots}
-
     ins_count_to = {robots: 0}
 
     while queue:
@@ -142,17 +133,13 @@ def ins_count_from_robots_to_shelters_p2(region: Grid) -> int:
                     ins_count_to[qs] = new_ins_count
 
                     heapq.heappush(queue, Node(qs, new_ins_count + max(
-                        ins_count_to_shelter_from_map[q] for q in qs
+                        ins_count_to_shelter_from[q] for q in qs
                     )))
 
     assert False
 
 def p2(ip: str) -> int:
-    regions = parse(ip)
-    
-    return math.prod(
-        ins_count_from_robots_to_shelters_p2(region) for region in regions
-    )
+    return math.prod(ins_count_p2(region) for region in parse(ip))
 
 def region_pic(region: Grid, robots: tuple[Point, ...]) -> str:
     def draw(p: Point) -> str:
